@@ -60,12 +60,34 @@ function checkAdminAuth(req) {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+function applyStrictCors(req, res) {
+  const origin = req.headers.origin || '';
+  const allowed = [
+    'https://memoryrehab.co',
+    'https://www.memoryrehab.co',
+    'http://localhost',
+    'https://localhost'
+  ];
+  if (
+    origin &&
+    (allowed.includes(origin) ||
+      origin.endsWith('.vercel.app') ||
+      origin.startsWith('http://localhost:') ||
+      origin.startsWith('https://localhost:') ||
+      origin.startsWith('http://127.0.0.1:') ||
+      origin.startsWith('https://127.0.0.1:'))
+  ) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Filename, Authorization, X-Admin-Key');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
+}
+
+module.exports = async (req, res) => {
+  applyStrictCors(req, res);
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();

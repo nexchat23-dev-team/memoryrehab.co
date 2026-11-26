@@ -1976,7 +1976,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const resp = await fetch('/api/payments/flutterwave/initiate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount: total, email })
+          body: JSON.stringify({
+            amount: total,
+            email,
+            country: (checkoutCountry && checkoutCountry.value) || 'NG',
+            items: cart.map(it => ({ id: it.id, quantity: it.quantity }))
+          })
         });
         if (resp.ok) {
           const data = await resp.json();
@@ -2966,13 +2971,30 @@ function initMaintenanceMode(settings) {
   const urlParams = new URLSearchParams(window.location.search);
   const isPreview = urlParams.get('preview') === 'maintenance';
   const bypassParam = urlParams.get('bypass');
-  const bypassKey = (settings.maintenanceBypassKey || 'lab2026').trim();
+  const bypassKey = (settings.maintenanceBypassKey || '').trim();
 
   // Check if query param grants bypass
-  if (bypassParam && bypassParam.trim() === bypassKey) {
+  if (bypassParam && bypassKey && bypassParam.trim() === bypassKey) {
     sessionStorage.setItem('mr_maintenance_bypass', 'true');
     const cleanUrl = window.location.pathname + window.location.hash;
     window.history.replaceState({}, document.title, cleanUrl);
+  } else if (bypassParam && !bypassKey && !window._mrBypassCheckPending) {
+    window._mrBypassCheckPending = true;
+    fetch('/api/maintenance/verify-bypass', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: bypassParam.trim() })
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (data && data.ok) {
+          sessionStorage.setItem('mr_maintenance_bypass', 'true');
+          const cleanUrl = window.location.pathname + window.location.hash;
+          window.history.replaceState({}, document.title, cleanUrl);
+          initMaintenanceMode(settings);
+        }
+      })
+      .catch(() => {});
   }
 
   const isStaffBypassed = sessionStorage.getItem('mr_maintenance_bypass') === 'true' ||

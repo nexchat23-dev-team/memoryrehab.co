@@ -1000,6 +1000,8 @@ export function validatePathname(pathname) {
 // ==============================================================================
 export function handleCors(req, res) {
   const allowedOrigins = [
+    "https://memoryrehab.co",
+    "https://www.memoryrehab.co",
     "https://nexchat-drab.vercel.app",
     "capacitor://localhost",
     "ionic://localhost",
@@ -1020,9 +1022,10 @@ export function handleCors(req, res) {
 
   if (isAllowed) {
     res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Filename, X-Upload-Type, X-Vault-Index, X-Access-Mode, Range");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key, X-Vault-Key, X-Filename, X-Upload-Type, X-Vault-Index, X-Access-Mode, Range");
   }
 
   if (req.method === "OPTIONS") {

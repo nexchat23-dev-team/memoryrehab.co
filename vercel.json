@@ -24,6 +24,14 @@
         {
           "key": "Referrer-Policy",
           "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://www.gstatic.com https://ai-security-scanner-delta.vercel.app https://api.flutterwave.com https://api.paystack.co; frame-src 'self' https://memory-rehab.firebaseapp.com https://accounts.google.com https://checkout.flutterwave.com https://checkout.paystack.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
         }
       ]
     },
@@ -107,7 +115,11 @@
     },
     {
       "src": "/data/(.*)",
-      "dest": "/data/$1"
+      "dest": "/api/index.js"
+    },
+    {
+      "src": "/(\\.env.*|server\\.js|package(-lock)?\\.json|firestore\\.rules|test-fortress-security\\.mjs|backend-proof\\.js)",
+      "dest": "/api/index.js"
     },
     {
       "src": "/(.*\\.(js|css|png|jpg|jpeg|gif|svg|ico|webp|mp4|mov|MOV|woff|woff2|ttf|json))",

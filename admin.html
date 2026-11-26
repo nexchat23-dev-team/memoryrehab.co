@@ -1109,7 +1109,7 @@
 
       async function verifyAdminPasskey(passkey) {
         if (!passkey) return false;
-        // 1. Try server endpoint first (Node backend)
+        // 1. Try server endpoint first (Node / Vercel backend)
         try {
           const response = await fetch('/api/admin/login', {
             method: 'POST',
@@ -1118,13 +1118,22 @@
           });
           if (response.ok) {
             const data = await response.json();
-            if (data && data.ok) return true;
+            if (data && data.ok) {
+              if (data.token) {
+                sessionStorage.setItem('mr_admin_token', data.token);
+              }
+              return true;
+            }
+          }
+          // If backend explicitly rejected or rate-limited, never fall back to static passkeys
+          if (response.status === 401 || response.status === 403 || response.status === 429) {
+            return false;
           }
         } catch (error) {
           console.warn('Node backend unavailable (normal on static hosts like GitHub Pages)');
         }
 
-        // 2. Static host fallback (GitHub Pages / static hosts without server.js)
+        // 2. Static host fallback (only when no API backend exists, e.g. GitHub Pages)
         const STATIC_PASSKEYS = ['$TianYuan26!', 'lab2026', 'admin'];
         if (STATIC_PASSKEYS.includes(passkey.trim())) {
           return true;
@@ -1207,6 +1216,7 @@
         }
         localStorage.removeItem('mr_current_user');
         sessionStorage.removeItem('mr_admin_passkey');
+        sessionStorage.removeItem('mr_admin_token');
         adminAuthGate.style.display = 'block';
         adminDashboardPanel.style.display = 'none';
       });
@@ -1871,12 +1881,17 @@
 
         // 1. Try Vercel Blob storage via /api/upload
         try {
+          const uploadHeaders = {
+            'Content-Type': file.type || 'application/octet-stream',
+            'X-Filename': file.name
+          };
+          const adminToken = sessionStorage.getItem('mr_admin_token');
+          if (adminToken) {
+            uploadHeaders['X-Admin-Key'] = adminToken;
+          }
           const res = await fetch(`/api/upload?filename=${encodeURIComponent(file.name)}`, {
             method: 'POST',
-            headers: {
-              'Content-Type': file.type || 'application/octet-stream',
-              'X-Filename': file.name
-            },
+            headers: uploadHeaders,
             body: file
           });
           if (res.ok) {

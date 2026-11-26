@@ -631,7 +631,68 @@ await serverHandler(jwtSettingsReq, jwtSettingsRes);
 assert.strictEqual(jwtSettingsRes.statusCode, 200);
 console.log(" [PASS] Cryptographically signed session token successfully authenticated admin action");
 
+// [TEST 26] Testing Settings Redaction, Bypass Verification, Paystack Guard & Sensitive File Blocking...
+console.log("\n[TEST 26] Testing Settings Redaction, Bypass Verification, Paystack Guard & Sensitive File Blocking...");
+
+const { req: dataReq, res: dataRes } = createMockReqRes({
+  url: "/data/store-data.json",
+  method: "GET"
+});
+await serverHandler(dataReq, dataRes);
+assert.strictEqual(dataRes.statusCode, 403);
+
+const { req: rulesReq, res: rulesRes } = createMockReqRes({
+  url: "/firestore.rules",
+  method: "GET"
+});
+await serverHandler(rulesReq, rulesRes);
+assert.strictEqual(rulesRes.statusCode, 403);
+
+const { req: pubSettingsReq, res: pubSettingsRes } = createMockReqRes({
+  url: "/api/settings",
+  method: "GET"
+});
+await serverHandler(pubSettingsReq, pubSettingsRes);
+assert.strictEqual(pubSettingsRes.statusCode, 200);
+assert.strictEqual("maintenanceBypassKey" in (pubSettingsRes.body || {}), false, "Public /api/settings must redact maintenanceBypassKey");
+
+const { req: admSettingsReq, res: admSettingsRes } = createMockReqRes({
+  url: "/api/settings",
+  method: "GET",
+  headers: { "x-admin-key": issuedToken }
+});
+await serverHandler(admSettingsReq, admSettingsRes);
+assert.strictEqual(admSettingsRes.statusCode, 200);
+assert.ok(admSettingsRes.body?.maintenanceBypassKey, "Authenticated admin GET /api/settings should include maintenanceBypassKey");
+
+const { req: badBypassReq, res: badBypassRes } = createMockReqRes({
+  url: "/api/maintenance/verify-bypass",
+  method: "POST",
+  body: { key: "wrong-bypass-key" }
+});
+await serverHandler(badBypassReq, badBypassRes);
+assert.strictEqual(badBypassRes.statusCode, 401);
+
+const { req: goodBypassReq, res: goodBypassRes } = createMockReqRes({
+  url: "/api/maintenance/verify-bypass",
+  method: "POST",
+  body: { key: admSettingsRes.body.maintenanceBypassKey }
+});
+await serverHandler(goodBypassReq, goodBypassRes);
+assert.strictEqual(goodBypassRes.statusCode, 200);
+assert.strictEqual(goodBypassRes.body?.ok, true);
+
+const { req: psBadReq, res: psBadRes } = createMockReqRes({
+  url: "/api/payments/initiate",
+  method: "POST",
+  body: { amount: 0.001, email: "attacker@evil.com" }
+});
+await serverHandler(psBadReq, psBadRes);
+assert.strictEqual(psBadRes.statusCode, 400);
+
+console.log(" [PASS] /data/store-data.json & /firestore.rules blocked, maintenanceBypassKey redacted, bypass verifier & Paystack amount guard active");
+
 console.log("\n==================================================================");
-console.log("🎉 ALL 25 MEMORY REHAB FORTRESS SECURITY & OS SWARM TESTS PASSED 100%!");
+console.log("🎉 ALL 26 MEMORY REHAB FORTRESS SECURITY & OS SWARM TESTS PASSED 100%!");
 console.log("==================================================================");
 process.exit(0);

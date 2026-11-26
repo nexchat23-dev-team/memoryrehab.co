@@ -21,7 +21,16 @@ const ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || (process.env.NODE_ENV === 'pr
 const SHIPPO_API_KEY = process.env.SHIPPO_API_KEY || process.env.EASYPOST_API_KEY || '';
 const SHIPPING_PROVIDER = (process.env.SHIPPING_PROVIDER || 'shippo').toLowerCase();
 
-const pendingOrders = new Map(); // txRef -> { amount, currency, email, items, createdAt }
+const pendingOrders = new Map(); // txRef -> { amount, currency, email, items, gateway, createdAt }
+const MAX_PENDING_ORDERS = 2000;
+
+function storePendingOrder(txRef, orderData) {
+  if (pendingOrders.size >= MAX_PENDING_ORDERS) {
+    const oldestKey = pendingOrders.keys().next().value;
+    pendingOrders.delete(oldestKey);
+  }
+  pendingOrders.set(txRef, orderData);
+}
 
 function calculateOrderTotal(items, shippingCountry = 'NG') {
   const store = readStore();
@@ -292,10 +301,7 @@ const MIME_TYPES = {
 
 function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type'
+    'Content-Type': 'application/json; charset=utf-8'
   });
   res.end(JSON.stringify(data));
 }
@@ -512,10 +518,25 @@ async function handleRequest(req, res) {
 
   
 
+  if (pathname === '/api/maintenance/verify-bypass' && req.method === 'POST') {
+    const body = req.body || await parseJsonBody(req);
+    const candidate = String(body?.key || body?.passkey || '').trim();
+    const store = readStore();
+    const expected = String(store.settings?.maintenanceBypassKey || process.env.MAINTENANCE_BYPASS_KEY || 'lab2026').trim();
+    if (!candidate || !expected || !sec.constantTimeSafeEqual(candidate, expected)) {
+      return sendJson(res, 401, { ok: false, error: 'Invalid bypass key' });
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (pathname === '/api/settings') {
     if (req.method === 'GET') {
       const store = readStore();
-      return sendJson(res, 200, store.settings);
+      if (checkAdminAuth(req)) {
+        return sendJson(res, 200, store.settings);
+      }
+      const { maintenanceBypassKey, ...publicSettings } = store.settings || {};
+      return sendJson(res, 200, publicSettings);
     }
     if (req.method === 'PUT') {
       if (!checkAdminAuth(req)) {
@@ -524,6 +545,9 @@ async function handleRequest(req, res) {
       const body = req.body || await parseJsonBody(req);
       const store = readStore();
       const updated = { ...store.settings, ...body, updatedAt: new Date().toISOString() };
+      if (body.maintenanceBypassKey === undefined && store.settings?.maintenanceBypassKey !== undefined) {
+        updated.maintenanceBypassKey = store.settings.maintenanceBypassKey;
+      }
       writeStore({ ...store, settings: updated });
       return sendJson(res, 200, updated);
     }
@@ -675,11 +699,12 @@ async function handleRequest(req, res) {
       const txRef = `mrl-${randomUUID()}`;
 
       // Save pending order for callback amount verification
-      pendingOrders.set(txRef, {
+      storePendingOrder(txRef, {
         amount,
         currency,
         email,
         items: body.items || [],
+        gateway: 'flutterwave',
         createdAt: Date.now()
       });
 
@@ -761,8 +786,15 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/payments/initiate' && req.method === 'POST') {
     const body = req.body || await parseJsonBody(req);
-    const amount = Number(body.amount || 0);
+    let amount = Number(body.amount || 0);
     const email = (body.email || '').trim();
+
+    if (Array.isArray(body.items) && body.items.length > 0) {
+      const calc = calculateOrderTotal(body.items, body.country || 'NG');
+      if (calc.total > 0) {
+        amount = calc.total;
+      }
+    }
 
     if (!amount || !Number.isFinite(amount) || amount < 1 || !email) {
       return sendJson(res, 400, { ok: false, error: 'Invalid amount or email' });
@@ -774,6 +806,17 @@ async function handleRequest(req, res) {
     try {
       const currency = (process.env.PAYSTACK_CURRENCY || 'NGN').toUpperCase();
       const smallestUnitAmount = Math.round(amount * 100); // cents for USD, kobo for NGN
+      const reference = `mrl-ps-${randomUUID()}`;
+
+      storePendingOrder(reference, {
+        amount,
+        currency,
+        email,
+        items: body.items || [],
+        gateway: 'paystack',
+        createdAt: Date.now()
+      });
+
       const resp = await fetch('https://api.paystack.co/transaction/initialize', {
         method: 'POST',
         headers: {
@@ -784,6 +827,7 @@ async function handleRequest(req, res) {
           email,
           amount: smallestUnitAmount,
           currency,
+          reference,
           callback_url: process.env.PAYSTACK_CALLBACK_URL || undefined
         })
       });
@@ -807,6 +851,20 @@ async function handleRequest(req, res) {
         headers: { 'Authorization': `Bearer ${paystackSecret}` }
       });
       const data = await resp.json();
+      const tx = data?.data;
+      const expectedOrder = pendingOrders.get(reference);
+      if (expectedOrder) {
+        const expectedSmallest = Math.round(Number(expectedOrder.amount) * 100);
+        const amountMatch = Number(tx?.amount) === expectedSmallest;
+        const currencyMatch = String(tx?.currency || '').toUpperCase() === expectedOrder.currency;
+        if (!amountMatch || !currencyMatch) {
+          console.error(`[PAYMENT FRAUD BLOCKED] Paystack ref ${reference}: expected ${expectedSmallest} ${expectedOrder.currency}, received ${tx?.amount} ${tx?.currency}`);
+          return sendJson(res, 400, { ok: false, error: 'Payment amount or currency mismatch' });
+        }
+        if (resp.ok && data?.status === true && tx?.status === 'success') {
+          pendingOrders.delete(reference);
+        }
+      }
       return sendJson(res, resp.ok ? 200 : 502, data);
     } catch (err) {
       console.warn('Paystack verify error:', err.message);
@@ -833,13 +891,30 @@ async function handleRequest(req, res) {
         headers: { 'Authorization': `Bearer ${paystackSecret}` }
       });
       const data = await resp.json();
-      if (data && data.status === 'success' || (data.data && data.data.status === 'success')) {
-        res.writeHead(302, { Location: `/?payment=success&reference=${encodeURIComponent(reference)}` });
-        return res.end();
-      } else {
-        res.writeHead(302, { Location: `/?payment=failed&reference=${encodeURIComponent(reference)}` });
-        return res.end();
+      const tx = data?.data;
+      const expectedOrder = pendingOrders.get(reference);
+      let amountValid = true;
+      let currencyValid = true;
+      if (expectedOrder) {
+        const expectedSmallest = Math.round(Number(expectedOrder.amount) * 100);
+        if (Number(tx?.amount) !== expectedSmallest) {
+          amountValid = false;
+          console.error(`[PAYMENT FRAUD BLOCKED] Paystack callback ref ${reference}: expected ${expectedSmallest}, received ${tx?.amount}`);
+        }
+        if (String(tx?.currency || '').toUpperCase() !== expectedOrder.currency) {
+          currencyValid = false;
+        }
       }
+
+      const verified = resp.ok && data?.status === true && tx?.status === 'success' && amountValid && currencyValid;
+      if (verified && expectedOrder) {
+        pendingOrders.delete(reference);
+      }
+
+      const paymentStatus = verified ? 'success' : 'failed';
+      const failReason = !amountValid ? '&reason=price_tampering_detected' : '';
+      res.writeHead(302, { Location: `/?payment=${paymentStatus}&reference=${encodeURIComponent(reference)}${failReason}` });
+      return res.end();
     } catch (err) {
       console.warn('Paystack callback verify error:', err.message);
       res.writeHead(302, { Location: '/?payment=failed' });
@@ -875,7 +950,7 @@ async function handleRequest(req, res) {
   if (relativePath === 'about') relativePath = 'about.html';
 
   const PUBLIC_EXTENSIONS = new Set(['.html', '.css', '.js', '.mjs', '.jpg', '.jpeg', '.png', '.webp', '.svg', '.ico', '.mp4', '.mov', '.woff', '.woff2', '.ttf']);
-  const PROHIBITED_PATHS = /^\.(env|git|vercel)|(^|[\/\\])(package\.json|package-lock\.json|server\.js|data|api|rust|asm|sandbox|test-)/i;
+  const PROHIBITED_PATHS = /^\.(env|git|vercel)|(^|[\/\\])(package\.json|package-lock\.json|server\.js|firestore\.rules|backend-proof\.js|data|api|rust|asm|sandbox|test-)/i;
 
   if (PROHIBITED_PATHS.test(relativePath) || (!PUBLIC_EXTENSIONS.has(path.extname(relativePath).toLowerCase()) && relativePath !== '' && !['admin', 'product', 'auth', 'about'].includes(relativePath))) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
