@@ -22,6 +22,8 @@ function isRateLimited(ip, maxAttempts = 10, windowMs = 60000) {
   return record.count > maxAttempts;
 }
 
+const { verifyPasskeyCandidate, issueAdminToken } = require('../_admin-auth.js');
+
 function constantTimeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const hashA = crypto.createHash('sha256').update(a).digest();
@@ -94,36 +96,15 @@ module.exports = async (req, res) => {
   }
 
   const candidate = String(body?.passkey || '').trim();
-  const adminPasskey = process.env.ADMIN_PASSKEY || (process.env.NODE_ENV === 'production' ? '' : 'lab2026');
-
-  if (!candidate || !adminPasskey || adminPasskey.length < 6) {
+  if (!candidate || !verifyPasskeyCandidate(candidate)) {
     return res.status(401).json({ ok: false, error: 'Invalid passkey' });
   }
 
-  // Strict constant-time comparison against configured secret; no hardcoded backdoor fallbacks
-  const isMatch = constantTimeEqual(candidate, adminPasskey);
-
-  if (isMatch) {
-    const tokenPayload = {
-      sub: 'admin',
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 3600,
-      nonce: crypto.randomBytes(16).toString('hex')
-    };
-    const tokenData = Buffer.from(JSON.stringify(tokenPayload)).toString('base64url');
-    const tokenSig = crypto
-      .createHmac('sha256', adminPasskey)
-      .update(tokenData)
-      .digest('base64url');
-    const sessionToken = `mr_adm.${tokenData}.${tokenSig}`;
-
-    return res.status(200).json({
-      ok: true,
-      role: 'admin',
-      token: sessionToken,
-      expiresIn: 3600
-    });
-  }
-
-  return res.status(401).json({ ok: false, error: 'Invalid passkey' });
+  const sessionToken = issueAdminToken(3600);
+  return res.status(200).json({
+    ok: true,
+    role: 'admin',
+    token: sessionToken,
+    expiresIn: 3600
+  });
 };

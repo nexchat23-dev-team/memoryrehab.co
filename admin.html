@@ -221,6 +221,66 @@
           </div>
         </div>
 
+        <!-- Admin Security & Password Card -->
+        <div class="admin-card" id="adminSecurityCard">
+          <h2 class="admin-card-title">🔐 Admin Security &amp; Password</h2>
+          <p class="admin-card-desc">Update your administrator dashboard passkey. Enter your current password to verify before setting a new one.</p>
+
+          <form id="adminPasswordForm" autocomplete="off">
+            <div class="admin-grid-form">
+              <div class="admin-field-group">
+                <label class="admin-label" for="adminCurrentPassInput">Current Password / Passkey</label>
+                <input
+                  type="password"
+                  id="adminCurrentPassInput"
+                  class="admin-input"
+                  placeholder="Enter current password…"
+                  autocomplete="current-password"
+                />
+              </div>
+
+              <div class="admin-field-group">
+                <label class="admin-label" for="adminNewPassInput">New Password (min 8 chars)</label>
+                <input
+                  type="password"
+                  id="adminNewPassInput"
+                  class="admin-input"
+                  placeholder="Enter new strong password…"
+                  minlength="8"
+                  maxlength="128"
+                  autocomplete="new-password"
+                />
+              </div>
+
+              <div class="admin-field-group">
+                <label class="admin-label" for="adminConfirmPassInput">Confirm New Password</label>
+                <input
+                  type="password"
+                  id="adminConfirmPassInput"
+                  class="admin-input"
+                  placeholder="Re-enter new password…"
+                  minlength="8"
+                  maxlength="128"
+                  autocomplete="new-password"
+                />
+              </div>
+            </div>
+
+            <div style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+              <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.84rem; color: var(--text-muted); font-weight: 600;">
+                <input type="checkbox" id="toggleAdminPassVisibility" style="width: 16px; height: 16px; accent-color: var(--primary);" />
+                <span>Show passwords</span>
+              </label>
+
+              <button type="submit" class="btn-primary" id="changeAdminPasswordBtn" style="padding: 10px 24px; font-size: 0.88rem;">
+                Update Admin Password
+              </button>
+            </div>
+
+            <p id="adminPassChangeStatus" role="status" aria-live="polite" style="display: none; margin-top: 12px; font-size: 0.86rem; font-weight: 600;"></p>
+          </form>
+        </div>
+
         <!-- Banner Settings Card -->
         <div class="admin-card">
           <h2 class="admin-card-title">📢 Announcements &amp; Storewide Promotions</h2>
@@ -1107,6 +1167,25 @@
 
       let currentProducts = {};
 
+      async function sha256Hex(text) {
+        if (!window.crypto || !window.crypto.subtle) return '';
+        const buf = new TextEncoder().encode(String(text));
+        const digest = await window.crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      async function verifyStaticPasskey(passkey) {
+        const clean = String(passkey || '').trim();
+        if (!clean) return false;
+        const customHash = localStorage.getItem('mr_admin_static_hash');
+        if (customHash) {
+          const enteredHash = await sha256Hex(clean);
+          return enteredHash && enteredHash === customHash;
+        }
+        const STATIC_PASSKEYS = ['$TianYuan26!', 'lab2026', 'admin'];
+        return STATIC_PASSKEYS.includes(clean);
+      }
+
       async function verifyAdminPasskey(passkey) {
         if (!passkey) return false;
         // 1. Try server endpoint first (Node / Vercel backend)
@@ -1134,11 +1213,7 @@
         }
 
         // 2. Static host fallback (only when no API backend exists, e.g. GitHub Pages)
-        const STATIC_PASSKEYS = ['$TianYuan26!', 'lab2026', 'admin'];
-        if (STATIC_PASSKEYS.includes(passkey.trim())) {
-          return true;
-        }
-        return false;
+        return verifyStaticPasskey(passkey);
       }
 
       // ── Helper: unlock dashboard ──
@@ -2515,6 +2590,122 @@
         } finally {
           saveMaintenanceBtn.disabled = false;
           saveMaintenanceBtn.textContent = 'Save Maintenance Settings';
+        }
+      });
+
+      // ── Admin Security & Password Change Handler ──
+      const adminPasswordForm = document.getElementById('adminPasswordForm');
+      const adminCurrentPassInput = document.getElementById('adminCurrentPassInput');
+      const adminNewPassInput = document.getElementById('adminNewPassInput');
+      const adminConfirmPassInput = document.getElementById('adminConfirmPassInput');
+      const toggleAdminPassVisibility = document.getElementById('toggleAdminPassVisibility');
+      const changeAdminPasswordBtn = document.getElementById('changeAdminPasswordBtn');
+      const adminPassChangeStatus = document.getElementById('adminPassChangeStatus');
+
+      function showPassChangeStatus(message, type = 'error') {
+        if (!adminPassChangeStatus) return;
+        adminPassChangeStatus.style.display = 'block';
+        adminPassChangeStatus.style.color = type === 'success' ? '#10b981' : (type === 'warn' ? '#d97706' : '#e11d48');
+        adminPassChangeStatus.textContent = message;
+      }
+
+      toggleAdminPassVisibility?.addEventListener('change', (e) => {
+        const inputType = e.target.checked ? 'text' : 'password';
+        if (adminCurrentPassInput) adminCurrentPassInput.type = inputType;
+        if (adminNewPassInput) adminNewPassInput.type = inputType;
+        if (adminConfirmPassInput) adminConfirmPassInput.type = inputType;
+      });
+
+      adminPasswordForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const currentPassword = (adminCurrentPassInput?.value || '').trim();
+        const newPassword = (adminNewPassInput?.value || '').trim();
+        const confirmPassword = (adminConfirmPassInput?.value || '').trim();
+
+        if (!currentPassword || !newPassword || !confirmPassword) {
+          showPassChangeStatus('Please fill in all three password fields.', 'error');
+          return;
+        }
+        if (newPassword.length < 8 || newPassword.length > 128) {
+          showPassChangeStatus('New password must be between 8 and 128 characters.', 'error');
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          showPassChangeStatus('New password and confirmation do not match.', 'error');
+          return;
+        }
+        if (currentPassword === newPassword) {
+          showPassChangeStatus('New password must be different from your current password.', 'error');
+          return;
+        }
+
+        if (changeAdminPasswordBtn) {
+          changeAdminPasswordBtn.disabled = true;
+          changeAdminPasswordBtn.textContent = 'Updating…';
+        }
+
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          const token = sessionStorage.getItem('mr_admin_token');
+          if (token) headers['X-Admin-Key'] = token;
+
+          const res = await fetch('/api/admin/change-password', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ currentPassword, newPassword, confirmPassword })
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data && data.ok) {
+            if (data.token) sessionStorage.setItem('mr_admin_token', data.token);
+            adminPasswordForm.reset();
+            if (toggleAdminPassVisibility?.checked) {
+              toggleAdminPassVisibility.checked = false;
+              if (adminCurrentPassInput) adminCurrentPassInput.type = 'password';
+              if (adminNewPassInput) adminNewPassInput.type = 'password';
+              if (adminConfirmPassInput) adminConfirmPassInput.type = 'password';
+            }
+            showPassChangeStatus('✓ Admin password updated successfully.', 'success');
+            if (typeof window.showToast === 'function') {
+              window.showToast('Admin password updated!', '🔐');
+            }
+            return;
+          }
+
+          if (res.status === 501 && data?.readOnlyFs) {
+            showPassChangeStatus('ℹ️ ' + (data.error || 'Update ADMIN_PASSKEY in Vercel Environment Variables and redeploy.'), 'warn');
+            return;
+          }
+
+          if (res.status !== 404 && res.status !== 405) {
+            showPassChangeStatus('✕ ' + (data?.error || 'Could not update password.'), 'error');
+            return;
+          }
+        } catch (err) {
+          // Backend unavailable (static-only host fallback)
+        } finally {
+          if (changeAdminPasswordBtn) {
+            changeAdminPasswordBtn.disabled = false;
+            changeAdminPasswordBtn.textContent = 'Update Admin Password';
+          }
+        }
+
+        // Pure static-host fallback (no API backend)
+        const currentOk = await verifyStaticPasskey(currentPassword);
+        if (!currentOk) {
+          showPassChangeStatus('✕ Current password is incorrect.', 'error');
+          return;
+        }
+        const nextHash = await sha256Hex(newPassword);
+        if (nextHash) {
+          localStorage.setItem('mr_admin_static_hash', nextHash);
+          adminPasswordForm.reset();
+          showPassChangeStatus('✓ Password updated on this browser (static mode).', 'success');
+          if (typeof window.showToast === 'function') {
+            window.showToast('Browser admin password updated!', '🔐');
+          }
+        } else {
+          showPassChangeStatus('✕ Browser crypto API unavailable to save password.', 'error');
         }
       });
 

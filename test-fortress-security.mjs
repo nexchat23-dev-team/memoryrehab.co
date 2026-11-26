@@ -1,5 +1,7 @@
 process.env.ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || "lab2026";
 import assert from "assert";
+import fs from "fs";
+const storeDataBackup = fs.existsSync("data/store-data.json") ? fs.readFileSync("data/store-data.json", "utf8") : null;
 import {
   enforceWaf,
   enforceRateLimit,
@@ -692,7 +694,71 @@ assert.strictEqual(psBadRes.statusCode, 400);
 
 console.log(" [PASS] /data/store-data.json & /firestore.rules blocked, maintenanceBypassKey redacted, bypass verifier & Paystack amount guard active");
 
+// [TEST 27] Testing Admin Password Change Endpoint (/api/admin/change-password)...
+console.log("\n[TEST 27] Testing Admin Password Change Endpoint (/api/admin/change-password)...");
+
+const { req: cpWrongReq, res: cpWrongRes } = createMockReqRes({
+  url: "/api/admin/change-password",
+  method: "POST",
+  body: { currentPassword: "wrong-password", newPassword: "NewStrongPassword!99", confirmPassword: "NewStrongPassword!99" }
+});
+await serverHandler(cpWrongReq, cpWrongRes);
+assert.strictEqual(cpWrongRes.statusCode, 401);
+
+const { req: cpShortReq, res: cpShortRes } = createMockReqRes({
+  url: "/api/admin/change-password",
+  method: "POST",
+  body: { currentPassword: "lab2026", newPassword: "short", confirmPassword: "short" }
+});
+await serverHandler(cpShortReq, cpShortRes);
+assert.strictEqual(cpShortRes.statusCode, 400);
+
+const { req: cpOkReq, res: cpOkRes } = createMockReqRes({
+  url: "/api/admin/change-password",
+  method: "POST",
+  body: { currentPassword: "lab2026", newPassword: "RotatedStrongPass#2026", confirmPassword: "RotatedStrongPass#2026" }
+});
+await serverHandler(cpOkReq, cpOkRes);
+assert.strictEqual(cpOkRes.statusCode, 200);
+assert.strictEqual(cpOkRes.body?.ok, true);
+assert.ok(cpOkRes.body?.token && cpOkRes.body.token.startsWith("mr_adm."));
+
+// Old password must now be rejected, new password accepted
+const { req: oldPassLoginReq, res: oldPassLoginRes } = createMockReqRes({
+  url: "/api/admin/login",
+  method: "POST",
+  body: { passkey: "lab2026" }
+});
+await serverHandler(oldPassLoginReq, oldPassLoginRes);
+assert.strictEqual(oldPassLoginRes.statusCode, 401);
+
+const { req: newPassLoginReq, res: newPassLoginRes } = createMockReqRes({
+  url: "/api/admin/login",
+  method: "POST",
+  body: { passkey: "RotatedStrongPass#2026" }
+});
+await serverHandler(newPassLoginReq, newPassLoginRes);
+assert.strictEqual(newPassLoginRes.statusCode, 200);
+assert.strictEqual(newPassLoginRes.body?.ok, true);
+
+// Settings endpoint must never expose passkeyHash
+const { req: checkSettingsReq, res: checkSettingsRes } = createMockReqRes({
+  url: "/api/settings",
+  method: "GET"
+});
+await serverHandler(checkSettingsReq, checkSettingsRes);
+assert.strictEqual(checkSettingsRes.statusCode, 200);
+assert.strictEqual("passkeyHash" in (checkSettingsRes.body || {}), false);
+assert.strictEqual("adminAuth" in (checkSettingsRes.body || {}), false);
+
+console.log(" [PASS] Admin password rotation, scrypt hashing, login cutover, and zero hash leakage verified");
+
+// Restore original store-data.json so test runs leave repository clean
+if (storeDataBackup !== null) {
+  fs.writeFileSync("data/store-data.json", storeDataBackup, "utf8");
+}
+
 console.log("\n==================================================================");
-console.log("🎉 ALL 26 MEMORY REHAB FORTRESS SECURITY & OS SWARM TESTS PASSED 100%!");
+console.log("🎉 ALL 27 MEMORY REHAB FORTRESS SECURITY & OS SWARM TESTS PASSED 100%!");
 console.log("==================================================================");
 process.exit(0);

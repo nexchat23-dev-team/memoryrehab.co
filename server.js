@@ -17,6 +17,7 @@ const ROOT_DIR = __dirname;
 const DATA_DIR = path.join(ROOT_DIR, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'store-data.json');
 const ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || (process.env.NODE_ENV === 'production' ? '' : 'lab2026');
+const adminAuth = require('./api/_admin-auth.js');
 
 const SHIPPO_API_KEY = process.env.SHIPPO_API_KEY || process.env.EASYPOST_API_KEY || '';
 const SHIPPING_PROVIDER = (process.env.SHIPPING_PROVIDER || 'shippo').toLowerCase();
@@ -279,7 +280,16 @@ function readStore() {
 
 function writeStore(store) {
   ensureDataFile();
-  fs.writeFileSync(DATA_FILE, JSON.stringify(store, null, 2));
+  let existingAdminAuth;
+  try {
+    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    existingAdminAuth = JSON.parse(raw)?.adminAuth;
+  } catch (_) {}
+  const payload = { ...store };
+  if (existingAdminAuth && !payload.adminAuth) {
+    payload.adminAuth = existingAdminAuth;
+  }
+  fs.writeFileSync(DATA_FILE, JSON.stringify(payload, null, 2));
 }
 
 const MIME_TYPES = {
@@ -377,29 +387,7 @@ async function handleRequest(req, res) {
   shimHttpObjects(req, res);
   const sec = await loadSecurity();
 
-  function checkAdminAuth(r) {
-    const adminKey = r.headers['x-admin-key'] || r.headers['x-vault-key'] || r.headers['authorization'] || '';
-    const clean = String(adminKey || '').replace(/^Bearer\s+/i, '').trim();
-    if (!clean || !ADMIN_PASSKEY) return false;
-
-    // Support signed JWT session tokens: mr_adm.<payload>.<sig>
-    if (clean.startsWith('mr_adm.')) {
-      const parts = clean.split('.');
-      if (parts.length === 3) {
-        const expectedSig = crypto.createHmac('sha256', ADMIN_PASSKEY).update(parts[1]).digest('base64url');
-        if (sec.constantTimeSafeEqual(parts[2], expectedSig)) {
-          try {
-            const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-            if (payload.exp && payload.exp > Math.floor(Date.now() / 1000) && payload.sub === 'admin') {
-              return true;
-            }
-          } catch (_) {}
-        }
-      }
-    }
-
-    return sec.constantTimeSafeEqual(clean, ADMIN_PASSKEY);
-  }
+  const checkAdminAuth = adminAuth.checkAdminAuth;
 
   // 1. CORS Preflight & Security Headers
   if (sec.handleCors(req, res)) return;
@@ -631,19 +619,53 @@ async function handleRequest(req, res) {
   if (pathname === '/api/admin/login' && req.method === 'POST') {
     const body = req.body || await parseJsonBody(req);
     const candidate = String(body?.passkey || '').trim();
-    if (!candidate || !ADMIN_PASSKEY || !sec.constantTimeSafeEqual(candidate, ADMIN_PASSKEY)) {
+    if (!candidate || !adminAuth.verifyPasskeyCandidate(candidate)) {
       return sendJson(res, 401, { ok: false, error: 'Invalid passkey' });
     }
-    const tokenPayload = {
-      sub: 'admin',
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 3600,
-      nonce: crypto.randomBytes(16).toString('hex')
-    };
-    const tokenData = Buffer.from(JSON.stringify(tokenPayload)).toString('base64url');
-    const tokenSig = crypto.createHmac('sha256', ADMIN_PASSKEY).update(tokenData).digest('base64url');
-    const sessionToken = `mr_adm.${tokenData}.${tokenSig}`;
+    const sessionToken = adminAuth.issueAdminToken(3600);
     return sendJson(res, 200, { ok: true, role: 'admin', token: sessionToken, expiresIn: 3600 });
+  }
+
+  if (pathname === '/api/admin/change-password' && req.method === 'POST') {
+    const body = req.body || await parseJsonBody(req);
+    const currentPassword = String(body?.currentPassword || '').trim();
+    const newPassword = String(body?.newPassword || '').trim();
+    const confirmPassword = String(body?.confirmPassword || '').trim();
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return sendJson(res, 400, { ok: false, error: 'All password fields are required.' });
+    }
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return sendJson(res, 400, { ok: false, error: 'New password must be between 8 and 128 characters.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return sendJson(res, 400, { ok: false, error: 'New password and confirmation do not match.' });
+    }
+    if (currentPassword === newPassword) {
+      return sendJson(res, 400, { ok: false, error: 'New password must be different from your current password.' });
+    }
+    if (!adminAuth.verifyPasskeyCandidate(currentPassword)) {
+      return sendJson(res, 401, { ok: false, error: 'Current password is incorrect.' });
+    }
+
+    try {
+      adminAuth.updateStoredPasskey(newPassword);
+      const nextToken = adminAuth.issueAdminToken(3600);
+      return sendJson(res, 200, {
+        ok: true,
+        token: nextToken,
+        message: 'Admin password updated successfully.'
+      });
+    } catch (err) {
+      if (err && (err.code === 'EROFS' || err.code === 'EACCES' || err.code === 'EPERM')) {
+        return sendJson(res, 501, {
+          ok: false,
+          readOnlyFs: true,
+          error: 'Read-only serverless filesystem: update ADMIN_PASSKEY in Vercel Project Settings -> Environment Variables and redeploy.'
+        });
+      }
+      return sendJson(res, 500, { ok: false, error: 'Could not persist new password.' });
+    }
   }
 
   // ── Flutterwave Payment Endpoints ──

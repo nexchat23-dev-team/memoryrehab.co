@@ -32,33 +32,7 @@ function checkUploadRate(ip, maxUploads = 30, windowMs = 60000) {
   return rec.count <= maxUploads;
 }
 
-function checkAdminAuth(req) {
-  const adminKey = req.headers['x-admin-key'] || req.headers['x-vault-key'] || req.headers['authorization'] || '';
-  const clean = String(adminKey || '').replace(/^Bearer\s+/i, '').trim();
-  const adminPasskey = process.env.ADMIN_PASSKEY || '';
-  if (!clean || !adminPasskey) return false;
-
-  if (clean.startsWith('mr_adm.')) {
-    const parts = clean.split('.');
-    if (parts.length === 3) {
-      const expectedSig = crypto.createHmac('sha256', adminPasskey).update(parts[1]).digest('base64url');
-      const hashA = crypto.createHash('sha256').update(parts[2]).digest();
-      const hashB = crypto.createHash('sha256').update(expectedSig).digest();
-      if (crypto.timingSafeEqual(hashA, hashB)) {
-        try {
-          const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-          if (payload.exp && payload.exp > Math.floor(Date.now() / 1000) && payload.sub === 'admin') {
-            return true;
-          }
-        } catch (_) {}
-      }
-    }
-  }
-
-  const hashA = crypto.createHash('sha256').update(clean).digest();
-  const hashB = crypto.createHash('sha256').update(adminPasskey).digest();
-  return crypto.timingSafeEqual(hashA, hashB);
-}
+const { checkAdminAuth } = require('./_admin-auth.js');
 
 function applyStrictCors(req, res) {
   const origin = req.headers.origin || '';
