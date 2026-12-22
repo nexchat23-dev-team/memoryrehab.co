@@ -25,33 +25,349 @@ window.MEMORY_REHAB_CONTACT = {
 //  GLOBAL THEME HELPERS (called by Firestore sync + admin page)
 // ═══════════════════════════════════════════════════════════════
 
-/**
- * Apply a hex accent colour to the entire page in light mode.
- * Derives hover, soft-alpha, and glow variants automatically.
- */
-function applyStorefrontThemeColor(hex) {
-  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-  const isLightShade = brightness > 190;
+function _normalizeThemeHex(hex) {
+  if (!hex || typeof hex !== 'string') return null;
+  let h = hex.trim();
+  if (/^#[0-9a-fA-F]{3}$/.test(h)) {
+    h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+  }
+  return /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : null;
+}
 
-  const darken = (v, a) => Math.min(255, Math.max(0, v + a)).toString(16).padStart(2, '0');
-  const hover = isLightShade
-    ? '#' + darken(r, -22) + darken(g, -22) + darken(b, -22)
-    : '#' + darken(r, -15) + darken(g, -15) + darken(b, -15);
+function _hexToRgb(hex) {
+  return {
+    r: parseInt(hex.slice(1, 3), 16),
+    g: parseInt(hex.slice(3, 5), 16),
+    b: parseInt(hex.slice(5, 7), 16)
+  };
+}
+
+function _rgbToHex(rgb) {
+  const c = (v) => Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, '0');
+  return '#' + c(rgb.r) + c(rgb.g) + c(rgb.b);
+}
+
+function _mixRgb(a, b, t) {
+  return {
+    r: Math.round(a.r + (b.r - a.r) * t),
+    g: Math.round(a.g + (b.g - a.g) * t),
+    b: Math.round(a.b + (b.b - a.b) * t)
+  };
+}
+
+function _rgbToHsl(rgb) {
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+      case g: h = (b - r) / d + 2; break;
+      case b: h = (r - g) / d + 4; break;
+    }
+    h *= 60;
+  }
+  return { h, s, l, chroma: max - min };
+}
+
+function _hslToRgb(h, s, l) {
+  const hue = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0, g = 0, b = 0;
+  if (hue < 60) { r = c; g = x; }
+  else if (hue < 120) { r = x; g = c; }
+  else if (hue < 180) { g = c; b = x; }
+  else if (hue < 240) { g = x; b = c; }
+  else if (hue < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return {
+    r: Math.round((r + m) * 255),
+    g: Math.round((g + m) * 255),
+    b: Math.round((b + m) * 255)
+  };
+}
+
+function _relLuminance(rgb) {
+  const f = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b);
+}
+
+/**
+ * Compute the complete, cohesive light-mode theme token set from any hex swatch.
+ * Shared 1:1 with Admin Theme Studio live preview and storefront rendering.
+ */
+function computeLightThemeTokens(rawHex) {
+  const hex = _normalizeThemeHex(rawHex) || '#f48bb3';
+  const rgb = _hexToRgb(hex);
+  const { h, s, l, chroma } = _rgbToHsl(rgb);
+  const lum = _relLuminance(rgb);
+  const white = { r: 255, g: 255, b: 255 };
+  const isNeutral = chroma < 0.07 && l > 0.84;
+
+  let bgBase, bgBaseRgb, bgGradient;
+  let primaryHex, primaryRgb, primaryHoverHex, primarySoft, primaryGlow, btnPrimaryText, btnPrimaryBorder;
+  let textMain, textSecondary, textMuted;
+  let secondary, accentBlush, badgeBg;
+  let glassBg, glassBgHover, glassCard, glassCardHover, glassBorder, glassBorderSubtle, glassShine;
+  let shadowSm, shadowMd, shadowLg, shadowXl, shadowGlow;
+  let orb1, orb2, orb3;
+
+  if (isNeutral) {
+    const isPureWhite = l >= 0.995;
+    const isWarm = rgb.r > rgb.b;
+    const bgRgb = isPureWhite ? white : _mixRgb(white, rgb, 0.82);
+    const stop1Rgb = isPureWhite ? white : _mixRgb(white, rgb, 0.45);
+    const stop2Rgb = bgRgb;
+    const stop3Rgb = isPureWhite ? { r: 248, g: 250, b: 252 } : rgb;
+    const rad1Rgb = isPureWhite ? { r: 241, g: 245, b: 249 } : _mixRgb(rgb, { r: 203, g: 213, b: 225 }, 0.35);
+    const rad2Rgb = isPureWhite ? { r: 226, g: 232, b: 240 } : _mixRgb(rgb, { r: 148, g: 163, b: 184 }, 0.25);
+
+    bgBaseRgb = bgRgb;
+    bgBase = isPureWhite ? '#ffffff' : _rgbToHex(bgRgb);
+    bgGradient = [
+      `radial-gradient(circle at 15% 15%, rgba(${rad1Rgb.r}, ${rad1Rgb.g}, ${rad1Rgb.b}, 0.72) 0%, transparent 45%)`,
+      `radial-gradient(circle at 85% 20%, rgba(${rad2Rgb.r}, ${rad2Rgb.g}, ${rad2Rgb.b}, 0.55) 0%, transparent 50%)`,
+      `radial-gradient(circle at 50% 80%, rgba(${stop3Rgb.r}, ${stop3Rgb.g}, ${stop3Rgb.b}, 0.65) 0%, transparent 60%)`,
+      `linear-gradient(145deg, ${_rgbToHex(stop1Rgb)} 0%, ${_rgbToHex(stop2Rgb)} 42%, ${_rgbToHex(stop3Rgb)} 100%)`
+    ].join(', ');
+
+    primaryHex = isWarm ? '#292524' : '#1e293b';
+    primaryHoverHex = isWarm ? '#1c1917' : '#0f172a';
+    primaryRgb = _hexToRgb(primaryHex);
+    btnPrimaryText = '#ffffff';
+    btnPrimaryBorder = 'rgba(255, 255, 255, 0.22)';
+    primarySoft = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.08)`;
+    primaryGlow = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.18)`;
+
+    textMain = isWarm ? '#1c1917' : '#0f172a';
+    textSecondary = isWarm ? '#44403c' : '#334155';
+    textMuted = isWarm ? '#78716c' : '#64748b';
+
+    secondary = isPureWhite ? '#f1f5f9' : _rgbToHex(_mixRgb(rgb, { r: 203, g: 213, b: 225 }, 0.35));
+    accentBlush = isPureWhite ? '#f8fafc' : bgBase;
+    badgeBg = 'rgba(255, 255, 255, 0.92)';
+
+    const cardTint = isPureWhite ? white : _mixRgb(white, rgb, 0.45);
+    glassBg = `rgba(${cardTint.r}, ${cardTint.g}, ${cardTint.b}, 0.82)`;
+    glassBgHover = `rgba(255, 255, 255, 0.94)`;
+    glassCard = `rgba(${cardTint.r}, ${cardTint.g}, ${cardTint.b}, 0.88)`;
+    glassCardHover = '#ffffff';
+    glassBorder = isPureWhite ? 'rgba(226, 232, 240, 0.9)' : 'rgba(255, 255, 255, 0.92)';
+    glassBorderSubtle = 'rgba(148, 163, 184, 0.28)';
+    glassShine = 'inset 0 1px 1px 0 rgba(255, 255, 255, 1)';
+
+    shadowSm = '0 4px 14px rgba(15, 23, 42, 0.05)';
+    shadowMd = '0 12px 32px rgba(15, 23, 42, 0.08)';
+    shadowLg = '0 24px 60px rgba(15, 23, 42, 0.11)';
+    shadowXl = '0 32px 72px rgba(15, 23, 42, 0.15)';
+    shadowGlow = `0 8px 28px rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.18)`;
+
+    orb1 = `radial-gradient(circle, rgba(${rad1Rgb.r}, ${rad1Rgb.g}, ${rad1Rgb.b}, 0.5) 0%, rgba(${rad2Rgb.r}, ${rad2Rgb.g}, ${rad2Rgb.b}, 0.08) 70%)`;
+    orb2 = `radial-gradient(circle, rgba(${rad2Rgb.r}, ${rad2Rgb.g}, ${rad2Rgb.b}, 0.42) 0%, rgba(${rad1Rgb.r}, ${rad1Rgb.g}, ${rad1Rgb.b}, 0.08) 70%)`;
+    orb3 = `radial-gradient(circle, rgba(${stop3Rgb.r}, ${stop3Rgb.g}, ${stop3Rgb.b}, 0.5) 0%, rgba(${rad2Rgb.r}, ${rad2Rgb.g}, ${rad2Rgb.b}, 0.08) 70%)`;
+  } else {
+    const bgSat = Math.min(0.85, Math.max(0.45, s));
+    const baseL = l > 0.92 ? Math.max(0.90, l - 0.02) : 0.925;
+    bgBaseRgb = _hslToRgb(h, bgSat, baseL);
+    bgBase = _rgbToHex(bgBaseRgb);
+
+    const gradStartHex = _rgbToHex(_hslToRgb(h, Math.min(0.70, bgSat), 0.97));
+    const gradEndHex = _rgbToHex(_hslToRgb(h, Math.min(0.88, bgSat + 0.05), Math.min(0.89, baseL - 0.04)));
+    const glow1Rgb = _hslToRgb(h, Math.min(0.9, bgSat + 0.08), 0.85);
+    const glow2Rgb = _hslToRgb((h + 14) % 360, Math.min(0.85, bgSat), 0.87);
+    const glow3Rgb = _hslToRgb((h + 346) % 360, Math.min(0.85, bgSat), 0.86);
+
+    bgGradient = [
+      `radial-gradient(circle at 15% 15%, rgba(${glow1Rgb.r}, ${glow1Rgb.g}, ${glow1Rgb.b}, 0.68) 0%, transparent 45%)`,
+      `radial-gradient(circle at 85% 20%, rgba(${glow2Rgb.r}, ${glow2Rgb.g}, ${glow2Rgb.b}, 0.62) 0%, transparent 50%)`,
+      `radial-gradient(circle at 50% 80%, rgba(${glow3Rgb.r}, ${glow3Rgb.g}, ${glow3Rgb.b}, 0.58) 0%, transparent 60%)`,
+      `linear-gradient(145deg, ${gradStartHex} 0%, ${bgBase} 44%, ${gradEndHex} 100%)`
+    ].join(', ');
+
+    if (lum >= 0.66) {
+      primaryRgb = _hslToRgb(h, Math.max(0.62, s), 0.39);
+      primaryHex = _rgbToHex(primaryRgb);
+      primaryHoverHex = _rgbToHex(_hslToRgb(h, Math.max(0.65, s), 0.32));
+      btnPrimaryText = '#ffffff';
+      btnPrimaryBorder = 'rgba(255, 255, 255, 0.32)';
+    } else {
+      primaryHex = hex;
+      primaryRgb = rgb;
+      primaryHoverHex = _rgbToHex(_hslToRgb(h, s, Math.max(0.18, l - 0.08)));
+      const useDarkBtnText = lum > 0.48;
+      btnPrimaryText = useDarkBtnText ? '#0f172a' : '#ffffff';
+      btnPrimaryBorder = useDarkBtnText ? 'rgba(15, 23, 42, 0.2)' : 'rgba(255, 255, 255, 0.35)';
+    }
+
+    primarySoft = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.14)`;
+    primaryGlow = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.42)`;
+
+    textMain = _rgbToHex(_hslToRgb(h, Math.min(s, 0.35), 0.11));
+    textSecondary = _rgbToHex(_hslToRgb(h, Math.min(s, 0.28), 0.28));
+    textMuted = _rgbToHex(_hslToRgb(h, Math.min(s, 0.22), 0.43));
+
+    secondary = _rgbToHex(_hslToRgb(h, Math.min(s, 0.80), 0.86));
+    accentBlush = _rgbToHex(_hslToRgb(h, Math.min(s, 0.75), 0.92));
+
+    const surfaceRgb = _mixRgb(white, bgBaseRgb, 0.32);
+    const surfaceHoverRgb = _mixRgb(white, bgBaseRgb, 0.16);
+    badgeBg = `rgba(${surfaceHoverRgb.r}, ${surfaceHoverRgb.g}, ${surfaceHoverRgb.b}, 0.9)`;
+    glassBg = `rgba(${surfaceRgb.r}, ${surfaceRgb.g}, ${surfaceRgb.b}, 0.74)`;
+    glassBgHover = `rgba(${surfaceHoverRgb.r}, ${surfaceHoverRgb.g}, ${surfaceHoverRgb.b}, 0.9)`;
+    glassCard = `rgba(${surfaceRgb.r}, ${surfaceRgb.g}, ${surfaceRgb.b}, 0.82)`;
+    glassCardHover = `rgba(${surfaceHoverRgb.r}, ${surfaceHoverRgb.g}, ${surfaceHoverRgb.b}, 0.96)`;
+    glassBorder = 'rgba(255, 255, 255, 0.84)';
+    glassBorderSubtle = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.26)`;
+    glassShine = 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.95)';
+
+    const sh = _hslToRgb(h, Math.min(s, 0.45), 0.28);
+    shadowSm = `0 4px 14px rgba(${sh.r}, ${sh.g}, ${sh.b}, 0.07)`;
+    shadowMd = `0 12px 32px rgba(${sh.r}, ${sh.g}, ${sh.b}, 0.10)`;
+    shadowLg = `0 24px 60px rgba(${sh.r}, ${sh.g}, ${sh.b}, 0.14)`;
+    shadowXl = `0 32px 72px rgba(${sh.r}, ${sh.g}, ${sh.b}, 0.18)`;
+    shadowGlow = `0 8px 32px rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.35)`;
+
+    const o1 = _hslToRgb(h, Math.min(0.85, Math.max(0.45, s)), 0.74);
+    const o2 = _hslToRgb((h + 22) % 360, Math.min(0.82, Math.max(0.42, s)), 0.76);
+    const o3 = _hslToRgb((h + 342) % 360, Math.min(0.82, Math.max(0.42, s)), 0.78);
+    orb1 = `radial-gradient(circle, rgba(${o1.r}, ${o1.g}, ${o1.b}, 0.44) 0%, rgba(${o2.r}, ${o2.g}, ${o2.b}, 0.08) 70%)`;
+    orb2 = `radial-gradient(circle, rgba(${o2.r}, ${o2.g}, ${o2.b}, 0.36) 0%, rgba(${o3.r}, ${o3.g}, ${o3.b}, 0.1) 70%)`;
+    orb3 = `radial-gradient(circle, rgba(${o3.r}, ${o3.g}, ${o3.b}, 0.4) 0%, rgba(${o1.r}, ${o1.g}, ${o1.b}, 0.08) 70%)`;
+  }
+
+  return {
+    hex,
+    isNeutral,
+    bgBase,
+    bgGradient,
+    textMain,
+    textSecondary,
+    textMuted,
+    textInverse: '#ffffff',
+    primary: primaryHex,
+    primaryHover: primaryHoverHex,
+    primarySoft,
+    primaryGlow,
+    btnPrimaryText,
+    btnPrimaryBorder,
+    secondary,
+    accentBlush,
+    badgeBg,
+    glassBg,
+    glassBgHover,
+    glassCard,
+    glassCardHover,
+    glassBorder,
+    glassBorderSubtle,
+    glassShine,
+    shadowSm,
+    shadowMd,
+    shadowLg,
+    shadowXl,
+    shadowGlow,
+    orb1,
+    orb2,
+    orb3
+  };
+}
+
+function _applyThemeVarsToElement(el, varMap) {
+  if (!el || !varMap) return;
+  Object.keys(varMap).forEach((prop) => {
+    if (varMap[prop] !== undefined && varMap[prop] !== null) {
+      el.style.setProperty(prop, varMap[prop]);
+    }
+  });
+}
+
+function _lightTokensToCssVars(t) {
+  return {
+    '--bg-base': t.bgBase,
+    '--bg-gradient': t.bgGradient,
+    '--text-main': t.textMain,
+    '--text-secondary': t.textSecondary,
+    '--text-muted': t.textMuted,
+    '--text-inverse': t.textInverse,
+    '--primary': t.primary,
+    '--primary-hover': t.primaryHover,
+    '--primary-soft': t.primarySoft,
+    '--primary-glow': t.primaryGlow,
+    '--btn-primary-text': t.btnPrimaryText,
+    '--btn-primary-border': t.btnPrimaryBorder,
+    '--secondary': t.secondary,
+    '--accent-blush': t.accentBlush,
+    '--badge-bg': t.badgeBg,
+    '--glass-bg': t.glassBg,
+    '--glass-bg-hover': t.glassBgHover,
+    '--glass-card': t.glassCard,
+    '--glass-card-hover': t.glassCardHover,
+    '--glass-border': t.glassBorder,
+    '--glass-border-subtle': t.glassBorderSubtle,
+    '--glass-shine': t.glassShine,
+    '--shadow-sm': t.shadowSm,
+    '--shadow-md': t.shadowMd,
+    '--shadow-lg': t.shadowLg,
+    '--shadow-xl': t.shadowXl,
+    '--shadow-glow': t.shadowGlow,
+    '--orb-1': t.orb1,
+    '--orb-2': t.orb2,
+    '--orb-3': t.orb3
+  };
+}
+
+/**
+ * Apply a hex accent/background colour to the entire page in light mode.
+ * Updates --bg-base, --bg-gradient, body background, tinted glass washes,
+ * readable text contrast, button accents, shadows, and ambient orbs.
+ */
+function applyStorefrontThemeColor(rawHex) {
+  const hex = _normalizeThemeHex(rawHex);
+  if (!hex) return;
+
+  const t = computeLightThemeTokens(hex);
+  const cssVars = _lightTokensToCssVars(t);
+
+  try {
+    localStorage.setItem('mr_light_accent', hex);
+    localStorage.setItem('mr_theme_vars_light', JSON.stringify(cssVars));
+  } catch (e) {}
 
   const root = document.documentElement;
-  root.style.setProperty('--primary', hex);
-  root.style.setProperty('--primary-hover', hover);
-  root.style.setProperty('--btn-primary-text', isLightShade ? '#0f172a' : '#ffffff');
-  root.style.setProperty('--btn-primary-border', isLightShade ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.35)');
-  root.style.setProperty('--primary-soft', isLightShade ? 'rgba(15, 23, 42, 0.06)' : `rgba(${r},${g},${b},0.14)`);
-  root.style.setProperty('--primary-glow', isLightShade ? 'rgba(15, 23, 42, 0.12)' : `rgba(${r},${g},${b},0.45)`);
-  root.style.setProperty('--glass-border-subtle', isLightShade ? 'rgba(15, 23, 42, 0.18)' : `rgba(${r},${g},${b},0.25)`);
-  localStorage.setItem('mr_light_accent', hex);
+  root.dataset.lightAccent = hex;
+
+  const isDark = root.getAttribute('data-theme') === 'dark' ||
+    (document.body && document.body.classList.contains('dark-mode'));
+  if (isDark) return;
+
+  _applyThemeVarsToElement(root, cssVars);
+
+  if (document.body) {
+    document.body.style.backgroundColor = t.bgBase;
+    document.body.style.backgroundImage = t.bgGradient;
+  }
+
+  const orb1 = document.querySelector('.ambient-orb-1');
+  const orb2 = document.querySelector('.ambient-orb-2');
+  const orb3 = document.querySelector('.ambient-orb-3');
+  if (orb1) orb1.style.background = t.orb1;
+  if (orb2) orb2.style.background = t.orb2;
+  if (orb3) orb3.style.background = t.orb3;
 }
+
+window.computeLightThemeTokens = computeLightThemeTokens;
+window.applyStorefrontThemeColor = applyStorefrontThemeColor;
 
 function applyStorefrontTextSettings(settings = {}) {
   if (!settings || typeof settings !== 'object') return;
@@ -391,34 +707,66 @@ const PASTEL_ROTATION_PALETTE = [
 function applyDarkThemePalette(key) {
   const palette = DARK_PALETTES[key];
   if (!palette) return;
-  localStorage.setItem('mr_dark_palette', key);
+  try {
+    localStorage.setItem('mr_dark_palette', key);
+  } catch (e) {}
   const root = document.documentElement;
+  root.dataset.darkPalette = key;
   // Only apply CSS vars if currently in dark mode
-  const isDark = root.getAttribute('data-theme') === 'dark' || document.body.classList.contains('dark-mode');
+  const isDark = root.getAttribute('data-theme') === 'dark' ||
+    (document.body && document.body.classList.contains('dark-mode'));
   if (isDark) {
     _injectDarkPalette(palette);
   }
-  // Store reference so applyTheme can use it
-  root.dataset.darkPalette = key;
 }
 
 function _injectDarkPalette(p) {
   const root = document.documentElement;
-  root.style.setProperty('--bg-base', p.bgBase);
-  root.style.setProperty('--bg-gradient', p.bgGrad);
-  root.style.setProperty('--primary', p.primary);
-  root.style.setProperty('--primary-hover', p.primaryHover);
-  root.style.setProperty('--primary-soft', p.primarySoft);
-  root.style.setProperty('--primary-glow', p.primaryGlow);
-  root.style.setProperty('--secondary', p.secondary);
-  root.style.setProperty('--accent-blush', p.accentBlush);
-  root.style.setProperty('--glass-bg', p.glassBg);
-  root.style.setProperty('--glass-bg-hover', p.glassBgHover);
-  root.style.setProperty('--glass-card', p.glassCard);
-  root.style.setProperty('--glass-card-hover', p.glassCardHover);
-  root.style.setProperty('--glass-border', p.glassBorder);
-  root.style.setProperty('--glass-border-subtle', p.glassBorderSubtle);
-  root.style.setProperty('--shadow-glow', p.shadowGlow);
+  const pRgb = _hexToRgb(_normalizeThemeHex(p.primary) || '#f472b6');
+  const pLum = _relLuminance(pRgb);
+  const btnPrimaryText = pLum > 0.34 ? '#0b0d13' : '#ffffff';
+  const btnPrimaryBorder = pLum > 0.34 ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.22)';
+
+  // Remove light-mode-only inline overrides so [data-theme="dark"] text & shadow tokens apply cleanly
+  [
+    '--text-main', '--text-secondary', '--text-muted', '--text-inverse',
+    '--badge-bg', '--glass-shine', '--shadow-sm', '--shadow-md', '--shadow-lg', '--shadow-xl'
+  ].forEach((prop) => root.style.removeProperty(prop));
+
+  const darkCssVars = {
+    '--bg-base': p.bgBase,
+    '--bg-gradient': p.bgGrad,
+    '--primary': p.primary,
+    '--primary-hover': p.primaryHover,
+    '--primary-soft': p.primarySoft,
+    '--primary-glow': p.primaryGlow,
+    '--btn-primary-text': btnPrimaryText,
+    '--btn-primary-border': btnPrimaryBorder,
+    '--secondary': p.secondary,
+    '--accent-blush': p.accentBlush,
+    '--glass-bg': p.glassBg,
+    '--glass-bg-hover': p.glassBgHover,
+    '--glass-card': p.glassCard,
+    '--glass-card-hover': p.glassCardHover,
+    '--glass-border': p.glassBorder,
+    '--glass-border-subtle': p.glassBorderSubtle,
+    '--shadow-glow': p.shadowGlow,
+    '--orb-1': p.orb1,
+    '--orb-2': p.orb2,
+    '--orb-3': p.orb3
+  };
+
+  _applyThemeVarsToElement(root, darkCssVars);
+
+  try {
+    localStorage.setItem('mr_theme_vars_dark', JSON.stringify(darkCssVars));
+  } catch (e) {}
+
+  if (document.body) {
+    document.body.style.backgroundColor = p.bgBase;
+    document.body.style.backgroundImage = p.bgGrad;
+  }
+
   // Orbs
   const orb1 = document.querySelector('.ambient-orb-1');
   const orb2 = document.querySelector('.ambient-orb-2');
@@ -427,6 +775,8 @@ function _injectDarkPalette(p) {
   if (orb2) orb2.style.background = p.orb2;
   if (orb3) orb3.style.background = p.orb3;
 }
+
+window.applyDarkThemePalette = applyDarkThemePalette;
 
 // ═══════════════════════════════════════════════════════════════
 //  ⏰  AUTO-THEME SCHEDULER & DYNAMIC ROTATION ENGINE
@@ -1120,39 +1470,50 @@ document.addEventListener('DOMContentLoaded', () => {
   applyTheme(initialTheme);
 
   function applyTheme(theme) {
+    let cachedSettings = {};
+    try {
+      cachedSettings = JSON.parse(localStorage.getItem('mr_store_settings') || '{}') || {};
+    } catch (e) {}
+
     if (theme === 'dark') {
       htmlRoot.setAttribute('data-theme', 'dark');
       document.body.classList.add('dark-mode');
       if (themeToggle) themeToggle.setAttribute('aria-label', 'Switch to light mode');
       // Apply saved dark palette
-      const darkKey = localStorage.getItem('mr_dark_palette') || 'obsidian-rose';
-      const palette = DARK_PALETTES[darkKey];
-      if (palette) _injectDarkPalette(palette);
+      const darkKey = localStorage.getItem('mr_dark_palette') || cachedSettings.darkTheme || 'obsidian-rose';
+      const palette = DARK_PALETTES[darkKey] || DARK_PALETTES['obsidian-rose'];
+      if (palette) {
+        htmlRoot.dataset.darkPalette = DARK_PALETTES[darkKey] ? darkKey : 'obsidian-rose';
+        _injectDarkPalette(palette);
+      }
     } else {
       htmlRoot.setAttribute('data-theme', 'light');
       document.body.classList.remove('dark-mode');
       if (themeToggle) themeToggle.setAttribute('aria-label', 'Switch to dark mode');
-      // Restore saved light accent (clear inline overrides so CSS vars take over)
-      htmlRoot.style.removeProperty('--bg-base');
-      htmlRoot.style.removeProperty('--bg-gradient');
-      htmlRoot.style.removeProperty('--glass-bg');
-      htmlRoot.style.removeProperty('--glass-bg-hover');
-      htmlRoot.style.removeProperty('--glass-card');
-      htmlRoot.style.removeProperty('--glass-card-hover');
-      htmlRoot.style.removeProperty('--glass-border');
-      htmlRoot.style.removeProperty('--secondary');
-      htmlRoot.style.removeProperty('--accent-blush');
-      htmlRoot.style.removeProperty('--shadow-glow');
-      // Re-apply saved light accent colour if any
-      const lightColor = localStorage.getItem('mr_light_accent');
-      if (lightColor) applyStorefrontThemeColor(lightColor);
-      // Reset orbs
-      const orb1 = document.querySelector('.ambient-orb-1');
-      const orb2 = document.querySelector('.ambient-orb-2');
-      const orb3 = document.querySelector('.ambient-orb-3');
-      if (orb1) orb1.style.background = '';
-      if (orb2) orb2.style.background = '';
-      if (orb3) orb3.style.background = '';
+
+      const lightColor = localStorage.getItem('mr_light_accent') || cachedSettings.themeAccentColor;
+      if (lightColor && _normalizeThemeHex(lightColor)) {
+        applyStorefrontThemeColor(lightColor);
+      } else {
+        // Restore :root defaults if no light accent has been configured
+        [
+          '--bg-base', '--bg-gradient', '--text-main', '--text-secondary', '--text-muted',
+          '--text-inverse', '--primary', '--primary-hover', '--primary-soft', '--primary-glow',
+          '--btn-primary-text', '--btn-primary-border', '--secondary', '--accent-blush',
+          '--badge-bg', '--glass-bg', '--glass-bg-hover', '--glass-card', '--glass-card-hover',
+          '--glass-border', '--glass-border-subtle', '--glass-shine',
+          '--shadow-sm', '--shadow-md', '--shadow-lg', '--shadow-xl', '--shadow-glow',
+          '--orb-1', '--orb-2', '--orb-3'
+        ].forEach((prop) => htmlRoot.style.removeProperty(prop));
+        document.body.style.backgroundColor = '';
+        document.body.style.backgroundImage = '';
+        const orb1 = document.querySelector('.ambient-orb-1');
+        const orb2 = document.querySelector('.ambient-orb-2');
+        const orb3 = document.querySelector('.ambient-orb-3');
+        if (orb1) orb1.style.background = '';
+        if (orb2) orb2.style.background = '';
+        if (orb3) orb3.style.background = '';
+      }
     }
   }
 
@@ -2489,7 +2850,7 @@ document.addEventListener('DOMContentLoaded', () => {
               el.textContent = settings.promoCode;
             });
           }
-          // ── Apply light mode accent colour ──
+          // ── Apply light mode accent & background colour ──
           if (settings.themeAccentColor) {
             applyStorefrontThemeColor(settings.themeAccentColor);
           }
@@ -2497,6 +2858,13 @@ document.addEventListener('DOMContentLoaded', () => {
           if (settings.darkTheme) {
             applyDarkThemePalette(settings.darkTheme);
           }
+          // Persist theme keys into cached mr_store_settings for zero-FOUC reloads
+          try {
+            const cachedThemeSettings = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
+            if (settings.themeAccentColor) cachedThemeSettings.themeAccentColor = settings.themeAccentColor;
+            if (settings.darkTheme) cachedThemeSettings.darkTheme = settings.darkTheme;
+            localStorage.setItem('mr_store_settings', JSON.stringify(cachedThemeSettings));
+          } catch (e) {}
           // ── Sync Auto-Theme Scheduler Settings ──
           if (settings.autoThemeEnabled !== undefined) {
             initAutoThemeScheduler({
@@ -2938,6 +3306,27 @@ window.addEventListener('storage', (e) => {
   if (e.key === 'mr_custom_products' || e.key === 'mr_store_settings') {
     hydrateStorefrontCatalog();
     initMaintenanceMode();
+    if (e.key === 'mr_store_settings' && e.newValue) {
+      try {
+        const s = JSON.parse(e.newValue);
+        if (s.themeAccentColor) applyStorefrontThemeColor(s.themeAccentColor);
+        if (s.darkTheme) applyDarkThemePalette(s.darkTheme);
+      } catch (err) {}
+    }
+  }
+  if (e.key === 'mr_light_accent' && e.newValue) {
+    applyStorefrontThemeColor(e.newValue);
+  }
+  if (e.key === 'mr_dark_palette' && e.newValue) {
+    applyDarkThemePalette(e.newValue);
+  }
+  if (e.key === 'mr_theme' && e.newValue && typeof window.applyThemeGlobal === 'function') {
+    window.applyThemeGlobal(e.newValue);
+  }
+  if (e.key === 'mr_autotheme_config' && e.newValue) {
+    try {
+      initAutoThemeScheduler(JSON.parse(e.newValue));
+    } catch (err) {}
   }
   if (e.key === 'mr_wishlist') {
     wishlist = loadPersistedWishlist();

@@ -47,6 +47,11 @@
   --shadow-xl: 0 32px 72px rgba(136, 56, 92, 0.17);
   --shadow-glow: 0 8px 32px rgba(244, 139, 179, 0.35);
 
+  /* Ambient Orbs */
+  --orb-1: radial-gradient(circle, rgba(244, 139, 179, 0.45) 0%, rgba(254, 215, 226, 0.1) 70%);
+  --orb-2: radial-gradient(circle, rgba(249, 168, 212, 0.35) 0%, rgba(192, 132, 252, 0.15) 70%);
+  --orb-3: radial-gradient(circle, rgba(251, 207, 232, 0.4) 0%, rgba(244, 114, 182, 0.1) 70%);
+
   /* Tokens */
   --radius-sm: 10px;
   --radius-md: 18px;
@@ -136,6 +141,8 @@ img, picture, video {
   --primary-hover: #ec4899;
   --primary-soft: rgba(244, 114, 182, 0.18);
   --primary-glow: rgba(244, 114, 182, 0.55);
+  --btn-primary-text: #0b0d13;
+  --btn-primary-border: rgba(255, 255, 255, 0.25);
 
   --secondary: #3b2034;
   --accent-blush: #1e1b2e;
@@ -160,6 +167,52 @@ img, picture, video {
   --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.8);
   --shadow-xl: 0 36px 84px rgba(0, 0, 0, 0.88);
   --shadow-glow: 0 8px 35px rgba(244, 114, 182, 0.42);
+
+  /* Ambient Orbs (Dark) */
+  --orb-1: radial-gradient(circle, rgba(236, 72, 153, 0.32) 0%, rgba(168, 85, 247, 0.05) 70%);
+  --orb-2: radial-gradient(circle, rgba(147, 51, 234, 0.28) 0%, rgba(59, 130, 246, 0.05) 70%);
+  --orb-3: radial-gradient(circle, rgba(244, 114, 182, 0.28) 0%, rgba(236, 72, 153, 0.05) 70%);
+}
+
+/* Dynamic Ambient Orb Token Bindings (higher specificity than base.css fallbacks) */
+html .ambient-orb-1 {
+  background: var(--orb-1);
+}
+
+html .ambient-orb-2 {
+  background: var(--orb-2);
+}
+
+html .ambient-orb-3 {
+  background: var(--orb-3);
+}
+
+/* Ensure dark-mode primary buttons reflect the active dark palette tokens */
+html[data-theme="dark"] .btn-primary,
+html.dark-mode .btn-primary,
+html[data-theme="dark"] .card-add-cart-btn,
+html.dark-mode .card-add-cart-btn {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
+  color: var(--btn-primary-text, #0b0d13);
+  border-color: var(--btn-primary-border, rgba(255, 255, 255, 0.22));
+  box-shadow: 0 0 26px var(--primary-glow), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+}
+
+/* Smooth Auto-Theme Morph Transitions */
+body.theme-morph-smooth {
+  transition: background-color 0.85s ease, color 0.55s ease;
+}
+
+body.theme-morph-smooth .site-header,
+body.theme-morph-smooth .product-card,
+body.theme-morph-smooth .hero-glass-card,
+body.theme-morph-smooth .bundle-step-card,
+body.theme-morph-smooth .ritual-card,
+body.theme-morph-smooth .btn-primary,
+body.theme-morph-smooth .btn-secondary,
+body.theme-morph-smooth .card-add-cart-btn,
+body.theme-morph-smooth .ambient-orb {
+  transition: background-color 0.75s ease, border-color 0.75s ease, color 0.45s ease, box-shadow 0.75s ease;
 }
 
 /* Fallback for browsers/devices without backdrop-filter support */

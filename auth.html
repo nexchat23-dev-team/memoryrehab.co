@@ -24,6 +24,27 @@
     />
     <!-- CSS Architecture: split modules -->
     <link rel="stylesheet" href="css/tokens.css" />
+    <!-- Instant Theme Preloader (prevents flash of default theme) -->
+    <script>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var storedTheme = localStorage.getItem('mr_theme');
+          var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var theme = params.get('theme') || storedTheme || (sysDark ? 'dark' : 'light');
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+          var cacheKey = theme === 'dark' ? 'mr_theme_vars_dark' : 'mr_theme_vars_light';
+          var rawVars = (theme === 'dark' || localStorage.getItem('mr_light_accent')) ? localStorage.getItem(cacheKey) : null;
+          if (rawVars) {
+            var vars = JSON.parse(rawVars);
+            Object.keys(vars).forEach(function (k) {
+              if (vars[k]) root.style.setProperty(k, vars[k]);
+            });
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="stylesheet" href="css/base.css" />
     <link rel="stylesheet" href="css/buttons.css" />
     <link rel="stylesheet" href="css/nav.css" />
