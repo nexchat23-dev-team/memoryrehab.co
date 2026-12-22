@@ -5,10 +5,14 @@ const url = require('url');
 const crypto = require('crypto');
 const { randomUUID } = crypto;
 let put = null;
+let blobList = null;
 try {
-  put = require('@vercel/blob').put;
+  const vercelBlob = require('@vercel/blob');
+  put = vercelBlob.put;
+  blobList = vercelBlob.list;
 } catch (_) {
   put = async (filename) => ({ url: `https://blob.memoryrehab.co/${filename}` });
+  blobList = async () => ({ blobs: [] });
 }
 require('dotenv').config();
 
@@ -33,8 +37,8 @@ function storePendingOrder(txRef, orderData) {
   pendingOrders.set(txRef, orderData);
 }
 
-function calculateOrderTotal(items, shippingCountry = 'NG') {
-  const store = readStore();
+function calculateOrderTotal(items, shippingCountry = 'NG', storeOverride = null) {
+  const store = storeOverride || readStore();
   let subtotal = 0;
   for (const item of (Array.isArray(items) ? items : [])) {
     const prod = store.products.find(p => String(p.id) === String(item.id));
@@ -194,8 +198,18 @@ const defaultStore = {
     welcomeEyebrow: process.env.WELCOME_EYEBROW || 'Apothecary Welcome',
     welcomeTitle: process.env.WELCOME_TITLE || 'Your skin barrier, restored with pure botanicals.',
     welcomeDescription: process.env.WELCOME_DESCRIPTION || 'Welcome to Memory Rehab. Join our skincare collective today to unlock personalized routine recommendations and save on your first clinical care order.',
+    heroImageUrl: process.env.HERO_IMAGE_URL || 'photo_2026-09-09_17-33-58.jpg',
+    welcomeImageUrl: process.env.WELCOME_IMAGE_URL || 'photo_2026-09-09_20-12-25.jpg',
+    storeBackgroundImageUrl: process.env.STORE_BACKGROUND_IMAGE_URL || '',
     themeAccentColor: process.env.THEME_ACCENT_COLOR || '#f48bb3',
     darkTheme: process.env.DARK_THEME || 'obsidian-rose',
+    defaultThemeMode: ['auto', 'light', 'dark'].includes(String(process.env.DEFAULT_THEME_MODE || '').toLowerCase())
+      ? String(process.env.DEFAULT_THEME_MODE).toLowerCase()
+      : 'auto',
+    autoThemeEnabled: false,
+    autoThemeInterval: 30,
+    autoThemeMode: 'adaptive',
+    autoThemeSmooth: true,
     maintenanceMode: false,
     maintenanceTitle: process.env.MAINTENANCE_TITLE || 'Laboratory Restock & Routine Formulation Update',
     maintenanceMessage: process.env.MAINTENANCE_MESSAGE || 'Our apothecary lab is currently restocking fresh botanical batches and calibrating clinical formulations. We will return shortly with freshly compounded barrier care.',
@@ -255,6 +269,12 @@ const defaultStore = {
   ]
 };
 
+const PUBLIC_STORE_BLOB_PATH = 'system/public-store.json';
+const BLOB_CACHE_TTL_MS = 5000;
+let _blobStoreCache = { data: null, fetchedAt: 0 };
+let _localFsReadOnly = false;
+let _blobClientOverride = null;
+
 function ensureDataFile() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -265,8 +285,8 @@ function ensureDataFile() {
 }
 
 function readStore() {
-  ensureDataFile();
   try {
+    ensureDataFile();
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
     const parsed = JSON.parse(raw);
     return {
@@ -290,6 +310,166 @@ function writeStore(store) {
     payload.adminAuth = existingAdminAuth;
   }
   fs.writeFileSync(DATA_FILE, JSON.stringify(payload, null, 2));
+}
+
+function sanitizePublicSettings(settings = {}) {
+  if (!settings || typeof settings !== 'object') return {};
+  const {
+    maintenanceBypassKey,
+    adminAuth: _adminAuth,
+    passkeyHash: _passkeyHash,
+    ...publicSettings
+  } = settings;
+  return publicSettings;
+}
+
+function buildPublicStoreSnapshot(store = {}) {
+  return {
+    settings: sanitizePublicSettings({ ...defaultStore.settings, ...(store.settings || {}) }),
+    products: Array.isArray(store.products) && store.products.length ? store.products : defaultStore.products
+  };
+}
+
+function mergeBlobIntoStore(localStore, publicSnap) {
+  const safeRemoteSettings = sanitizePublicSettings(publicSnap?.settings || {});
+  const mergedSettings = {
+    ...defaultStore.settings,
+    ...(localStore?.settings || {}),
+    ...safeRemoteSettings
+  };
+  if (localStore?.settings?.maintenanceBypassKey !== undefined) {
+    mergedSettings.maintenanceBypassKey = localStore.settings.maintenanceBypassKey;
+  }
+  const products = Array.isArray(publicSnap?.products) && publicSnap.products.length
+    ? publicSnap.products
+    : (Array.isArray(localStore?.products) && localStore.products.length ? localStore.products : defaultStore.products);
+  return {
+    settings: mergedSettings,
+    products
+  };
+}
+
+function isTestRuntime() {
+  return process.env.NODE_ENV === 'test' || process.argv.some(arg => String(arg).includes('test-fortress-security'));
+}
+
+function isBlobPersistenceEnabled() {
+  if (_blobClientOverride) return true;
+  if (isTestRuntime()) return false;
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return false;
+  return process.env.VERCEL === '1'
+    || process.env.NODE_ENV === 'production'
+    || process.env.MR_ENABLE_BLOB_STORE === '1'
+    || _localFsReadOnly;
+}
+
+function getBlobClient() {
+  if (_blobClientOverride) return _blobClientOverride;
+  return { put, list: blobList, fetch };
+}
+
+function isSafeBlobFetchUrl(targetUrl, sec) {
+  if (!targetUrl || typeof targetUrl !== 'string') return false;
+  if (sec && typeof sec.validateSafeUrl === 'function') {
+    const check = sec.validateSafeUrl(targetUrl);
+    if (!check.safe) return false;
+  }
+  try {
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host.endsWith('.blob.vercel-storage.com') || host === 'blob.memoryrehab.co';
+  } catch (_) {
+    return false;
+  }
+}
+
+async function readStoreAsync() {
+  const localStore = readStore();
+  const isServerless = process.env.VERCEL === '1' || process.env.NODE_ENV === 'production';
+
+  if (_blobStoreCache.data && (Date.now() - _blobStoreCache.fetchedAt) < BLOB_CACHE_TTL_MS) {
+    if (isServerless || _localFsReadOnly || _blobClientOverride) {
+      return mergeBlobIntoStore(localStore, _blobStoreCache.data);
+    }
+  }
+
+  if (!isBlobPersistenceEnabled()) {
+    return localStore;
+  }
+
+  try {
+    const client = getBlobClient();
+    if (typeof client.list !== 'function') return localStore;
+    const listRes = await client.list({
+      prefix: PUBLIC_STORE_BLOB_PATH,
+      limit: 5,
+      token: process.env.BLOB_READ_WRITE_TOKEN
+    });
+    const blobs = Array.isArray(listRes?.blobs) ? listRes.blobs : [];
+    const match = blobs.find(b => b?.pathname === PUBLIC_STORE_BLOB_PATH) || blobs[0];
+    if (match && match.url) {
+      const sec = await loadSecurity();
+      if (!isSafeBlobFetchUrl(match.url, sec)) {
+        console.warn('Blocked unsafe Blob URL during store read:', match.url);
+        return localStore;
+      }
+      const fetchFn = client.fetch || fetch;
+      const resp = await fetchFn(match.url, { cache: 'no-store' });
+      if (resp && resp.ok) {
+        const remote = await resp.json();
+        if (remote && typeof remote === 'object') {
+          const publicSnap = buildPublicStoreSnapshot({
+            settings: { ...defaultStore.settings, ...(remote.settings || {}) },
+            products: Array.isArray(remote.products) && remote.products.length ? remote.products : localStore.products
+          });
+          _blobStoreCache = { data: publicSnap, fetchedAt: Date.now() };
+          return mergeBlobIntoStore(localStore, publicSnap);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Blob store read fallback failed:', err.message);
+  }
+
+  return localStore;
+}
+
+async function writeStoreAsync(store) {
+  let localSaved = false;
+  try {
+    writeStore(store);
+    localSaved = true;
+    _localFsReadOnly = false;
+  } catch (err) {
+    if (err && (err.code === 'EROFS' || err.code === 'EACCES' || err.code === 'EPERM')) {
+      _localFsReadOnly = true;
+      console.warn(`Local store write skipped (${err.code}); using cloud/memory fallback.`);
+    } else {
+      throw err;
+    }
+  }
+
+  const publicSnapshot = buildPublicStoreSnapshot(store);
+  _blobStoreCache = { data: publicSnapshot, fetchedAt: Date.now() };
+
+  if (isBlobPersistenceEnabled()) {
+    try {
+      const client = getBlobClient();
+      await client.put(PUBLIC_STORE_BLOB_PATH, JSON.stringify(publicSnapshot, null, 2), {
+        access: 'public',
+        allowOverwrite: true,
+        contentType: 'application/json',
+        token: process.env.BLOB_READ_WRITE_TOKEN
+      });
+      return { ok: true, localSaved, blobSaved: true };
+    } catch (err) {
+      console.warn('Blob store mirror failed:', err.message);
+      return { ok: true, localSaved, blobSaved: false, blobError: err.message };
+    }
+  }
+
+  return { ok: true, localSaved, blobSaved: false };
 }
 
 const MIME_TYPES = {
@@ -318,6 +498,13 @@ function sendJson(res, statusCode, data) {
 
 function parseJsonBody(req) {
   if (req.body && typeof req.body === 'object') return Promise.resolve(req.body);
+  if (typeof req.body === 'string') {
+    try {
+      return Promise.resolve(req.body ? JSON.parse(req.body) : {});
+    } catch (_) {
+      return Promise.resolve({});
+    }
+  }
   return new Promise((resolve) => {
     if (!req.on) return resolve(req.body || {});
     let body = '';
@@ -482,8 +669,73 @@ async function handleRequest(req, res) {
     return sendJson(res, 200, { ok: true, service: 'memory-rehab-backend', timestamp: new Date().toISOString() });
   }
 
+function normalizeProductEntry(raw, fallbackId, existingProduct = {}) {
+  const id = String(raw?.id || fallbackId || ('prod_' + Date.now())).trim();
+  if (!id) return null;
+  const price = raw?.price !== undefined ? Number(raw.price) : Number(existingProduct.price || 0);
+  const originalPrice = raw?.originalPrice !== undefined
+    ? Number(raw.originalPrice)
+    : Number(existingProduct.originalPrice !== undefined ? existingProduct.originalPrice : price);
+
+  return {
+    ...existingProduct,
+    ...raw,
+    id,
+    name: String(raw?.name ?? existingProduct.name ?? 'New Botanical Formulation').trim() || 'New Botanical Formulation',
+    step: String(raw?.step ?? existingProduct.step ?? 'Step 2: Target & Treat'),
+    badge: String(raw?.badge ?? existingProduct.badge ?? 'New Arrival'),
+    price: Number.isFinite(price) && price >= 0 ? price : 0,
+    originalPrice: Number.isFinite(originalPrice) && originalPrice >= 0 ? originalPrice : 0,
+    image: String(raw?.image ?? existingProduct.image ?? 'photo_2026-09-09_17-33-58.jpg'),
+    rating: Number.isFinite(Number(raw?.rating)) ? Number(raw.rating) : Number(existingProduct.rating || 5),
+    reviews: Number.isFinite(Number(raw?.reviews)) ? Number(raw.reviews) : Number(existingProduct.reviews || 0),
+    size: String(raw?.size ?? existingProduct.size ?? '30ml / 1.0 fl. oz'),
+    skinType: String(raw?.skinType ?? existingProduct.skinType ?? 'For: All Skin Types'),
+    summary: String(raw?.summary ?? existingProduct.summary ?? ''),
+    ingredients: Array.isArray(raw?.ingredients)
+      ? raw.ingredients
+      : (Array.isArray(existingProduct.ingredients) ? existingProduct.ingredients : []),
+    inStock: raw?.inStock !== undefined ? raw.inStock !== false : (existingProduct.inStock !== false),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function normalizeBulkProductsPayload(body, existingProducts = []) {
+  const existingById = new Map((Array.isArray(existingProducts) ? existingProducts : []).map(p => [String(p.id), p]));
+  const source = (body && !Array.isArray(body) && body.products && typeof body.products === 'object')
+    ? body.products
+    : body;
+
+  const entries = [];
+  if (Array.isArray(source)) {
+    for (const item of source) {
+      if (item && typeof item === 'object') {
+        const key = String(item.id || '').trim();
+        entries.push(normalizeProductEntry(item, key, existingById.get(key)));
+      }
+    }
+  } else if (source && typeof source === 'object') {
+    for (const [key, item] of Object.entries(source)) {
+      if (item && typeof item === 'object') {
+        const resolvedId = String(item.id || key).trim();
+        entries.push(normalizeProductEntry(item, resolvedId, existingById.get(resolvedId)));
+      }
+    }
+  } else {
+    return null;
+  }
+
+  const deduped = new Map();
+  for (const prod of entries) {
+    if (prod && prod.id) {
+      deduped.set(prod.id, prod);
+    }
+  }
+  return Array.from(deduped.values());
+}
+
   if (pathname === '/api/config' && req.method === 'GET') {
-    const store = readStore();
+    const store = await readStoreAsync();
     return sendJson(res, 200, {
       storeName: store.settings.storeName,
       storeTagline: store.settings.storeTagline,
@@ -499,17 +751,19 @@ async function handleRequest(req, res) {
       welcomeEyebrow: store.settings.welcomeEyebrow,
       welcomeTitle: store.settings.welcomeTitle,
       welcomeDescription: store.settings.welcomeDescription,
+      heroImageUrl: store.settings.heroImageUrl,
+      welcomeImageUrl: store.settings.welcomeImageUrl,
+      storeBackgroundImageUrl: store.settings.storeBackgroundImageUrl,
       themeAccentColor: store.settings.themeAccentColor,
-      darkTheme: store.settings.darkTheme
+      darkTheme: store.settings.darkTheme,
+      defaultThemeMode: store.settings.defaultThemeMode
     });
   }
-
-  
 
   if (pathname === '/api/maintenance/verify-bypass' && req.method === 'POST') {
     const body = req.body || await parseJsonBody(req);
     const candidate = String(body?.key || body?.passkey || '').trim();
-    const store = readStore();
+    const store = await readStoreAsync();
     const expected = String(store.settings?.maintenanceBypassKey || process.env.MAINTENANCE_BYPASS_KEY || 'lab2026').trim();
     if (!candidate || !expected || !sec.constantTimeSafeEqual(candidate, expected)) {
       return sendJson(res, 401, { ok: false, error: 'Invalid bypass key' });
@@ -519,39 +773,66 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/settings') {
     if (req.method === 'GET') {
-      const store = readStore();
+      const store = await readStoreAsync();
       if (checkAdminAuth(req)) {
-        return sendJson(res, 200, store.settings);
+        const { adminAuth: _adminAuth, passkeyHash: _passkeyHash, ...adminSettings } = store.settings || {};
+        return sendJson(res, 200, adminSettings);
       }
-      const { maintenanceBypassKey, ...publicSettings } = store.settings || {};
-      return sendJson(res, 200, publicSettings);
+      return sendJson(res, 200, sanitizePublicSettings(store.settings));
     }
     if (req.method === 'PUT') {
       if (!checkAdminAuth(req)) {
         return sendJson(res, 401, { error: 'ADMIN_AUTHORIZATION_REQUIRED' });
       }
       const body = req.body || await parseJsonBody(req);
-      const store = readStore();
-      const updated = { ...store.settings, ...body, updatedAt: new Date().toISOString() };
-      if (body.maintenanceBypassKey === undefined && store.settings?.maintenanceBypassKey !== undefined) {
+      const store = await readStoreAsync();
+      const {
+        adminAuth: _ignoreAdminAuth,
+        passkeyHash: _ignorePasskeyHash,
+        ...safePatch
+      } = (body && typeof body === 'object' && !Array.isArray(body)) ? body : {};
+      if (safePatch.defaultThemeMode !== undefined) {
+        const normalizedMode = String(safePatch.defaultThemeMode || '').toLowerCase().trim();
+        safePatch.defaultThemeMode = ['auto', 'light', 'dark'].includes(normalizedMode)
+          ? normalizedMode
+          : (store.settings?.defaultThemeMode || 'auto');
+      }
+      const updated = { ...store.settings, ...safePatch, updatedAt: new Date().toISOString() };
+      if (safePatch.maintenanceBypassKey === undefined && store.settings?.maintenanceBypassKey !== undefined) {
         updated.maintenanceBypassKey = store.settings.maintenanceBypassKey;
       }
-      writeStore({ ...store, settings: updated });
+      await writeStoreAsync({ ...store, settings: updated });
       return sendJson(res, 200, updated);
     }
   }
 
   if (pathname === '/api/products') {
     if (req.method === 'GET') {
-      const store = readStore();
+      const store = await readStoreAsync();
       return sendJson(res, 200, store.products);
+    }
+    if (req.method === 'PUT') {
+      if (!checkAdminAuth(req)) {
+        return sendJson(res, 401, { error: 'ADMIN_AUTHORIZATION_REQUIRED' });
+      }
+      const body = req.body || await parseJsonBody(req);
+      const store = await readStoreAsync();
+      const normalizedList = normalizeBulkProductsPayload(body, store.products);
+      if (!normalizedList) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid products payload: expected array or map of products' });
+      }
+      if (normalizedList.length === 0) {
+        return sendJson(res, 400, { ok: false, error: 'At least one valid product is required' });
+      }
+      await writeStoreAsync({ ...store, products: normalizedList });
+      return sendJson(res, 200, { ok: true, count: normalizedList.length, products: normalizedList });
     }
     if (req.method === 'POST') {
       if (!checkAdminAuth(req)) {
         return sendJson(res, 401, { error: 'ADMIN_AUTHORIZATION_REQUIRED' });
       }
       const body = req.body || await parseJsonBody(req);
-      const store = readStore();
+      const store = await readStoreAsync();
       const newProduct = {
         id: String(body.id || 'prod_' + Date.now()),
         name: body.name || 'New Botanical Formulation',
@@ -570,24 +851,27 @@ async function handleRequest(req, res) {
         createdAt: new Date().toISOString()
       };
 
-      const existingIdx = store.products.findIndex(p => p.id === newProduct.id);
+      const existingIdx = store.products.findIndex(p => String(p.id) === String(newProduct.id));
       if (existingIdx !== -1) {
         store.products[existingIdx] = { ...store.products[existingIdx], ...newProduct };
       } else {
         store.products.push(newProduct);
       }
 
-      writeStore(store);
+      await writeStoreAsync(store);
       return sendJson(res, 201, newProduct);
     }
   }
 
   if (pathname.startsWith('/api/products/')) {
     const id = pathname.replace('/api/products/', '');
-    const store = readStore();
+    if (!id) {
+      return sendJson(res, 400, { error: 'Missing product id' });
+    }
+    const store = await readStoreAsync();
 
     if (req.method === 'GET') {
-      const p = store.products.find(item => item.id === id);
+      const p = store.products.find(item => String(item.id) === String(id));
       return p ? sendJson(res, 200, p) : sendJson(res, 404, { error: 'Not found' });
     }
 
@@ -596,13 +880,13 @@ async function handleRequest(req, res) {
         return sendJson(res, 401, { error: 'ADMIN_AUTHORIZATION_REQUIRED' });
       }
       const body = req.body || await parseJsonBody(req);
-      const existingIdx = store.products.findIndex(item => item.id === id);
+      const existingIdx = store.products.findIndex(item => String(item.id) === String(id));
       if (existingIdx !== -1) {
         store.products[existingIdx] = { ...store.products[existingIdx], ...body, id, updatedAt: new Date().toISOString() };
       } else {
         store.products.push({ id, ...body, createdAt: new Date().toISOString() });
       }
-      writeStore(store);
+      await writeStoreAsync(store);
       return sendJson(res, 200, { ok: true, id });
     }
 
@@ -610,8 +894,8 @@ async function handleRequest(req, res) {
       if (!checkAdminAuth(req)) {
         return sendJson(res, 401, { error: 'ADMIN_AUTHORIZATION_REQUIRED' });
       }
-      store.products = store.products.filter(item => item.id !== id);
-      writeStore(store);
+      store.products = store.products.filter(item => String(item.id) !== String(id));
+      await writeStoreAsync(store);
       return sendJson(res, 200, { ok: true, id });
     }
   }
@@ -698,7 +982,7 @@ async function handleRequest(req, res) {
     let amount = Number(body.amount || 0);
     // Server-side calculation if items are provided
     if (Array.isArray(body.items) && body.items.length > 0) {
-      const calc = calculateOrderTotal(body.items, body.country || 'NG');
+      const calc = calculateOrderTotal(body.items, body.country || 'NG', await readStoreAsync());
       if (calc.total > 0) {
         amount = calc.total;
       }
@@ -812,7 +1096,7 @@ async function handleRequest(req, res) {
     const email = (body.email || '').trim();
 
     if (Array.isArray(body.items) && body.items.length > 0) {
-      const calc = calculateOrderTotal(body.items, body.country || 'NG');
+      const calc = calculateOrderTotal(body.items, body.country || 'NG', await readStoreAsync());
       if (calc.total > 0) {
         amount = calc.total;
       }
@@ -1030,6 +1314,18 @@ if (require.main === module) {
     console.log(`Memory Rehab standalone server running at http://localhost:${PORT}`);
   });
 }
+
+handleRequest.readStore = readStore;
+handleRequest.writeStore = writeStore;
+handleRequest.readStoreAsync = readStoreAsync;
+handleRequest.writeStoreAsync = writeStoreAsync;
+handleRequest._setBlobClientForTest = (client) => {
+  _blobClientOverride = client || null;
+};
+handleRequest._resetStoreCacheForTest = () => {
+  _blobStoreCache = { data: null, fetchedAt: 0 };
+  _localFsReadOnly = false;
+};
 
 module.exports = handleRequest;
 

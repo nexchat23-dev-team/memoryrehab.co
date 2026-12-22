@@ -115,8 +115,12 @@
         try {
           var params = new URLSearchParams(window.location.search);
           var storedTheme = localStorage.getItem('mr_theme');
+          var hasManual = localStorage.getItem('mr_theme_manual') === 'true';
+          var rawSettings = localStorage.getItem('mr_store_settings');
+          var parsedSettings = rawSettings ? JSON.parse(rawSettings) : {};
+          var adminDefaultMode = (parsedSettings && (parsedSettings.defaultThemeMode === 'light' || parsedSettings.defaultThemeMode === 'dark')) ? parsedSettings.defaultThemeMode : '';
           var sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var theme = params.get('theme') || storedTheme || (sysDark ? 'dark' : 'light');
+          var theme = params.get('theme') || (hasManual && storedTheme ? storedTheme : '') || adminDefaultMode || storedTheme || (sysDark ? 'dark' : 'light');
           var root = document.documentElement;
           root.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
           var cacheKey = theme === 'dark' ? 'mr_theme_vars_dark' : 'mr_theme_vars_light';

@@ -123,8 +123,8 @@ img, picture, video {
 }
 
 /* --- DARK MODE (Luxury Obsidian & Neon Rose) --- */
-[data-theme="dark"],
-.dark-mode {
+html[data-theme="dark"],
+html.dark-mode {
   --bg-base: #0a0c12;
   --bg-gradient: radial-gradient(circle at 15% 15%, rgba(147, 51, 114, 0.28) 0%, transparent 45%),
                  radial-gradient(circle at 85% 20%, rgba(99, 102, 241, 0.2) 0%, transparent 50%),
@@ -198,9 +198,9 @@ html.dark-mode .card-add-cart-btn {
   box-shadow: 0 0 26px var(--primary-glow), inset 0 1px 1px rgba(255, 255, 255, 0.35);
 }
 
-/* Smooth Auto-Theme Morph Transitions */
+/* Smooth Auto-Theme Morph Transitions (GPU/paint-cheap properties only, no box-shadow thrash) */
 body.theme-morph-smooth {
-  transition: background-color 0.85s ease, color 0.55s ease;
+  transition: background-color 0.55s ease, color 0.4s ease;
 }
 
 body.theme-morph-smooth .site-header,
@@ -210,9 +210,20 @@ body.theme-morph-smooth .bundle-step-card,
 body.theme-morph-smooth .ritual-card,
 body.theme-morph-smooth .btn-primary,
 body.theme-morph-smooth .btn-secondary,
-body.theme-morph-smooth .card-add-cart-btn,
-body.theme-morph-smooth .ambient-orb {
-  transition: background-color 0.75s ease, border-color 0.75s ease, color 0.45s ease, box-shadow 0.75s ease;
+body.theme-morph-smooth .card-add-cart-btn {
+  transition: background-color 0.55s ease, border-color 0.55s ease, color 0.35s ease, opacity 0.4s ease;
+}
+
+body.low-end-device.theme-morph-smooth,
+body.low-end-device.theme-morph-smooth .site-header,
+body.low-end-device.theme-morph-smooth .product-card,
+body.low-end-device.theme-morph-smooth .hero-glass-card,
+body.low-end-device.theme-morph-smooth .bundle-step-card,
+body.low-end-device.theme-morph-smooth .ritual-card,
+body.low-end-device.theme-morph-smooth .btn-primary,
+body.low-end-device.theme-morph-smooth .btn-secondary,
+body.low-end-device.theme-morph-smooth .card-add-cart-btn {
+  transition: none !important;
 }
 
 /* Fallback for browsers/devices without backdrop-filter support */
@@ -223,8 +234,8 @@ body.theme-morph-smooth .ambient-orb {
     --glass-card: rgba(255, 255, 255, 0.96);
     --glass-card-hover: #ffffff;
   }
-  [data-theme="dark"],
-  .dark-mode {
+  html[data-theme="dark"],
+  html.dark-mode {
     --glass-bg: rgba(18, 22, 34, 0.96);
     --glass-bg-hover: rgba(25, 31, 48, 0.98);
     --glass-card: rgba(18, 23, 36, 0.96);

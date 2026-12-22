@@ -541,17 +541,17 @@
 
           <div class="admin-card">
             <h2 class="admin-card-title">🖼️ Visual Assets &amp; Banner Images</h2>
-            <p class="admin-card-desc">Upload or paste image URLs for the hero product banner and the welcome popup without changing the codebase.</p>
+            <p class="admin-card-desc">Upload or paste image URLs for the hero product banner, welcome popup, and full storefront page background without changing the codebase.</p>
 
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px;">
+            <div class="admin-visual-assets-grid">
               <!-- Hero Asset Card -->
-              <div class="admin-subcard" style="display: flex; flex-direction: column; gap: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <label class="admin-label" style="margin: 0; font-weight: 700;">🌟 Hero Product Banner</label>
+              <div class="admin-subcard admin-asset-subcard">
+                <div class="admin-asset-head">
+                  <label class="admin-label">🌟 Hero Product Banner</label>
                   <span id="heroImageStatusBadge" class="admin-asset-status-badge">Active</span>
                 </div>
-                <div class="admin-upload-zone" id="heroUploadZone" style="padding: 14px; margin-bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px;" title="Click to upload new hero banner image">
-                  <img id="heroImagePreview" src="photo_2026-09-09_17-33-58.jpg" alt="Hero Banner Preview" style="max-height: 120px; max-width: 100%; border-radius: var(--radius-sm); object-fit: cover; display: block; margin-bottom: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);" />
+                <div class="admin-upload-zone admin-asset-dropzone" id="heroUploadZone" title="Click to upload new hero banner image">
+                  <img id="heroImagePreview" class="admin-asset-preview-img" src="photo_2026-09-09_17-33-58.jpg" alt="Hero Banner Preview" />
                   <span style="font-size: 0.78rem; font-weight: 600; color: var(--primary);">📷 Click or select below to replace hero photo</span>
                 </div>
                 <div>
@@ -565,13 +565,13 @@
               </div>
 
               <!-- Welcome Asset Card -->
-              <div class="admin-subcard" style="display: flex; flex-direction: column; gap: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                  <label class="admin-label" style="margin: 0; font-weight: 700;">🌸 Welcome Popup Banner</label>
+              <div class="admin-subcard admin-asset-subcard">
+                <div class="admin-asset-head">
+                  <label class="admin-label">🌸 Welcome Popup Banner</label>
                   <span id="welcomeImageStatusBadge" class="admin-asset-status-badge">Active</span>
                 </div>
-                <div class="admin-upload-zone" id="welcomeUploadZone" style="padding: 14px; margin-bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px;" title="Click to upload new welcome popup image">
-                  <img id="welcomeImagePreview" src="photo_2026-09-09_20-12-25.jpg" alt="Welcome Popup Preview" style="max-height: 120px; max-width: 100%; border-radius: var(--radius-sm); object-fit: cover; display: block; margin-bottom: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);" />
+                <div class="admin-upload-zone admin-asset-dropzone" id="welcomeUploadZone" title="Click to upload new welcome popup image">
+                  <img id="welcomeImagePreview" class="admin-asset-preview-img" src="photo_2026-09-09_20-12-25.jpg" alt="Welcome Popup Preview" />
                   <span style="font-size: 0.78rem; font-weight: 600; color: var(--primary);">📷 Click or select below to replace popup photo</span>
                 </div>
                 <div>
@@ -582,6 +582,29 @@
                   <label class="admin-label" for="settingWelcomeImageUrl" style="font-size: 0.76rem;">Or paste image URL:</label>
                   <input type="url" id="settingWelcomeImageUrl" class="admin-input" value="photo_2026-09-09_20-12-25.jpg" style="font-size: 0.82rem;" />
                 </div>
+              </div>
+
+              <!-- Storefront Page Background Image Card -->
+              <div class="admin-subcard admin-asset-subcard">
+                <div class="admin-asset-head">
+                  <label class="admin-label">🎨 Storefront Page Background</label>
+                  <span id="storeBgImageStatusBadge" class="admin-asset-status-badge">Theme Color</span>
+                </div>
+                <div class="admin-upload-zone admin-asset-dropzone" id="storeBgUploadZone" title="Click to upload storefront background image">
+                  <img id="storeBgImagePreview" class="admin-asset-preview-img" src="" alt="Storefront Background Preview" style="display: none;" />
+                  <span id="storeBgEmptyPrompt" style="font-size: 0.78rem; font-weight: 600; color: var(--primary);">🖼️ Click to upload full-page background photo</span>
+                </div>
+                <div>
+                  <label class="admin-label" for="storeBgImageUploadInput" style="font-size: 0.76rem;">Select file from device:</label>
+                  <input type="file" id="storeBgImageUploadInput" class="admin-input" accept="image/*" style="font-size: 0.8rem; padding: 6px 10px;" />
+                </div>
+                <div>
+                  <label class="admin-label" for="settingStoreBgImageUrl" style="font-size: 0.76rem;">Or paste image URL:</label>
+                  <input type="url" id="settingStoreBgImageUrl" class="admin-input" value="" placeholder="https://... or leave blank for theme color" style="font-size: 0.82rem;" />
+                </div>
+                <button type="button" class="btn-secondary admin-asset-clear-btn" id="clearStoreBgImageBtn">
+                  🗑️ Clear Background Image
+                </button>
               </div>
             </div>
 
@@ -598,6 +621,24 @@
           <div class="admin-card">
             <h2 class="admin-card-title">🎨 Theme Studio — Page Background &amp; Light Colors</h2>
             <p class="admin-card-desc">Pick any background &amp; accent colour for the storefront's light mode. Both the page background gradient and accents update live for every customer.</p>
+
+            <!-- Storefront Default Theme Mode Bar -->
+            <div class="admin-default-mode-bar">
+              <div class="admin-default-mode-copy">
+                <strong>Storefront Default Mode</strong>
+                <span>Choose whether new visitors land on Light Mode, Dark Mode, or automatic system preference.</span>
+              </div>
+              <div class="admin-default-mode-controls">
+                <select id="settingDefaultThemeMode" class="admin-input admin-default-mode-select" aria-label="Storefront Default Theme Mode">
+                  <option value="auto">🌗 Auto (Visitor / System)</option>
+                  <option value="light">☀️ Always Light Mode</option>
+                  <option value="dark">🌙 Always Dark Mode</option>
+                </select>
+                <button type="button" class="btn-secondary" id="saveDefaultThemeModeBtn" style="padding: 9px 16px; font-size: 0.83rem;">
+                  Save Mode
+                </button>
+              </div>
+            </div>
 
             <!-- Live Background Preview -->
             <div class="admin-theme-preview-box" id="adminThemeLivePreview">
@@ -711,9 +752,25 @@
             <div class="admin-card-header-row">
               <div>
                 <h2 class="admin-card-title">🌙 Dark Mode Palette Studio</h2>
-                <p class="admin-card-desc">Choose from 12 distinct luxury obsidian aesthetics. Changes reflect instantly on all customer devices.</p>
+                <p class="admin-card-desc">Choose from 12 distinct luxury obsidian aesthetics. Click any tile to preview live; changes reflect on all customer devices.</p>
               </div>
               <span class="admin-badge" style="margin:0;">12 Luxury Obsidian Types</span>
+            </div>
+
+            <!-- Live Dark Mode Palette Preview -->
+            <div class="admin-theme-preview-box admin-dark-preview-box" id="adminDarkLivePreview"
+              style="--preview-bg-base:#0a0c12;--preview-bg-gradient:radial-gradient(circle at 15% 15%, rgba(147,51,114,0.28) 0%, transparent 45%), radial-gradient(circle at 85% 20%, rgba(99,102,241,0.2) 0%, transparent 50%), linear-gradient(150deg,#07090e 0%,#0d1019 40%,#121422 100%);--preview-glass-card:rgba(18,23,36,0.78);--preview-border:rgba(255,255,255,0.12);--preview-text-main:#f9fafb;--preview-text-secondary:#d1d5db;--preview-text-muted:#94a3b8;--preview-primary:#f472b6;--preview-primary-hover:#ec4899;--preview-primary-glow:rgba(244,114,182,0.55);--preview-btn-text:#0b0d13;--preview-btn-border:rgba(255,255,255,0.28);">
+              <div class="admin-theme-preview-header">
+                <span class="admin-theme-preview-label">Live Dark Mode Storefront Preview</span>
+                <span class="admin-theme-preview-hex" id="darkPreviewSwatchChip">Obsidian Rose (Default) • #f472b6</span>
+              </div>
+              <div class="admin-theme-preview-card">
+                <div class="admin-theme-preview-copy">
+                  <strong>Memory Rehab Lab — Dark Obsidian Canvas</strong>
+                  <span>Obsidian backdrop, dark glass surface tint, glowing orb palette &amp; primary CTA preview.</span>
+                </div>
+                <span class="admin-theme-preview-cta" id="darkPreviewCtaBtn">Shop 3-Step Routine</span>
+              </div>
             </div>
 
             <div class="dark-palette-grid" id="darkPaletteGrid">
@@ -1407,7 +1464,9 @@
           const provider = new firebase.auth.GoogleAuthProvider();
           await auth.signInWithPopup(provider);
         } catch (err) {
-          alert('Admin Sign-In: ' + err.message);
+          if (typeof window.showToast === 'function') {
+            window.showToast('Admin Sign-In: ' + err.message, '⚠️');
+          }
         }
       });
 
@@ -1422,7 +1481,7 @@
         adminDashboardPanel.style.display = 'none';
       });
 
-      // ── Dual-Storage Helpers ──
+      // ── Dual-Storage & Backend API Persistence Helpers ──
       function persistProductsLocally() {
         try {
           localStorage.setItem('mr_custom_products', JSON.stringify(currentProducts));
@@ -1436,6 +1495,238 @@
           localStorage.setItem('mr_store_settings', JSON.stringify(settings));
         } catch (e) {
           console.warn('LocalStorage settings save error:', e);
+        }
+      }
+
+      let _adminMutationVersion = 0;
+
+      function _parseTimestampMs(val) {
+        if (!val) return 0;
+        if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+        if (typeof val === 'string') {
+          const parsed = Date.parse(val);
+          return Number.isFinite(parsed) ? parsed : 0;
+        }
+        if (typeof val === 'object') {
+          if (typeof val.toMillis === 'function') {
+            try { return Number(val.toMillis()) || 0; } catch (e) {}
+          }
+          if (typeof val.seconds === 'number') {
+            return val.seconds * 1000;
+          }
+        }
+        return 0;
+      }
+
+      function canUseFirestoreAdminWrite() {
+        return !!(db && auth && auth.currentUser);
+      }
+
+      function getAdminApiHeaders(includeJson = true) {
+        const headers = {};
+        if (includeJson) headers['Content-Type'] = 'application/json';
+        const token = sessionStorage.getItem('mr_admin_token');
+        if (token) headers['X-Admin-Key'] = token;
+        return headers;
+      }
+
+      async function persistStoreSettings(patch, toastMsg = '', toastIcon = '✓') {
+        if (!patch || typeof patch !== 'object') return { ok: false };
+        _adminMutationVersion++;
+        const stampedPatch = {
+          ...patch,
+          updatedAt: patch.updatedAt || new Date().toISOString()
+        };
+        let merged = {};
+        try {
+          const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
+          merged = { ...existing, ...stampedPatch };
+        } catch (e) {
+          merged = { ...stampedPatch };
+        }
+        persistSettingsLocally(merged);
+
+        if (stampedPatch.themeAccentColor !== undefined) {
+          try { localStorage.setItem('mr_light_accent', stampedPatch.themeAccentColor); } catch (e) {}
+          if (typeof window.applyStorefrontThemeColor === 'function') {
+            window.applyStorefrontThemeColor(stampedPatch.themeAccentColor);
+          }
+        }
+        if (stampedPatch.darkTheme !== undefined) {
+          try { localStorage.setItem('mr_dark_palette', stampedPatch.darkTheme); } catch (e) {}
+          if (typeof window.applyDarkThemePalette === 'function') {
+            window.applyDarkThemePalette(stampedPatch.darkTheme);
+          }
+        }
+        if (stampedPatch.storeBackgroundImageUrl !== undefined) {
+          if (typeof window.applyStorefrontBackgroundImage === 'function') {
+            window.applyStorefrontBackgroundImage(stampedPatch.storeBackgroundImageUrl);
+          }
+        }
+        if (typeof window.applyStorefrontTextSettings === 'function') {
+          window.applyStorefrontTextSettings(stampedPatch);
+        }
+
+        let apiSaved = false;
+        const adminToken = sessionStorage.getItem('mr_admin_token');
+        if (adminToken) {
+          try {
+            const res = await fetch('/api/settings', {
+              method: 'PUT',
+              headers: getAdminApiHeaders(true),
+              body: JSON.stringify(stampedPatch)
+            });
+            if (res.ok) {
+              apiSaved = true;
+            } else if (res.status === 401) {
+              console.warn('Backend admin session expired; saved locally.');
+            }
+          } catch (e) {
+            // Static host without backend API
+          }
+        }
+
+        let firestoreSaved = false;
+        if (canUseFirestoreAdminWrite()) {
+          try {
+            const ts = firebase?.firestore?.FieldValue?.serverTimestamp
+              ? firebase.firestore.FieldValue.serverTimestamp()
+              : stampedPatch.updatedAt;
+            await db.collection('store_settings').doc('general').set({
+              ...stampedPatch,
+              updatedAt: ts
+            }, { merge: true });
+            firestoreSaved = true;
+          } catch (err) {
+            if (err?.code !== 'permission-denied') {
+              console.warn('Firestore settings sync notice:', err.message);
+            }
+          }
+        }
+
+        if (toastMsg && typeof window.showToast === 'function') {
+          window.showToast(toastMsg, toastIcon);
+        }
+        return { ok: true, apiSaved, firestoreSaved, settings: merged };
+      }
+
+      async function persistProductsCatalog(productsObj, toastMsg = '', toastIcon = '✓') {
+        _adminMutationVersion++;
+        const map = (productsObj && typeof productsObj === 'object') ? productsObj : currentProducts;
+        currentProducts = map;
+        persistProductsLocally();
+
+        let apiSaved = false;
+        const adminToken = sessionStorage.getItem('mr_admin_token');
+        const productsArray = Object.keys(map).map((id) => ({ id, ...map[id] }));
+        if (adminToken && productsArray.length > 0) {
+          try {
+            const res = await fetch('/api/products', {
+              method: 'PUT',
+              headers: getAdminApiHeaders(true),
+              body: JSON.stringify(productsArray)
+            });
+            if (res.ok) apiSaved = true;
+          } catch (e) {}
+        }
+
+        let firestoreSaved = false;
+        if (canUseFirestoreAdminWrite()) {
+          try {
+            const batch = db.batch();
+            Object.keys(map).forEach((id) => {
+              batch.set(db.collection('products').doc(id), map[id], { merge: true });
+            });
+            await batch.commit();
+            firestoreSaved = true;
+          } catch (err) {
+            if (err?.code !== 'permission-denied') {
+              console.warn('Firestore catalog sync notice:', err.message);
+            }
+          }
+        }
+
+        if (toastMsg && typeof window.showToast === 'function') {
+          window.showToast(toastMsg, toastIcon);
+        }
+        return { ok: true, apiSaved, firestoreSaved };
+      }
+
+      async function persistSingleProduct(id, productObj, toastMsg = '', toastIcon = '✦') {
+        if (!id || !productObj) return { ok: false };
+        _adminMutationVersion++;
+        currentProducts[id] = { ...(currentProducts[id] || {}), ...productObj, id, updatedAt: new Date().toISOString() };
+        persistProductsLocally();
+
+        let apiSaved = false;
+        const adminToken = sessionStorage.getItem('mr_admin_token');
+        if (adminToken) {
+          try {
+            const res = await fetch(`/api/products/${encodeURIComponent(id)}`, {
+              method: 'PUT',
+              headers: getAdminApiHeaders(true),
+              body: JSON.stringify(currentProducts[id])
+            });
+            if (res.ok) apiSaved = true;
+          } catch (e) {}
+        }
+
+        if (canUseFirestoreAdminWrite()) {
+          try {
+            await db.collection('products').doc(id).set(currentProducts[id], { merge: true });
+          } catch (err) {
+            if (err?.code !== 'permission-denied') {
+              console.warn('Firestore product sync notice:', err.message);
+            }
+          }
+        }
+
+        if (toastMsg && typeof window.showToast === 'function') {
+          window.showToast(toastMsg, toastIcon);
+        }
+        return { ok: true, apiSaved };
+      }
+
+      async function deleteProductRemote(id) {
+        _adminMutationVersion++;
+        const adminToken = sessionStorage.getItem('mr_admin_token');
+        if (adminToken) {
+          try {
+            await fetch(`/api/products/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers: getAdminApiHeaders(false)
+            });
+          } catch (e) {}
+        }
+        if (canUseFirestoreAdminWrite()) {
+          try {
+            await db.collection('products').doc(id).delete();
+          } catch (err) {}
+        }
+      }
+
+      function updateStoreBgUI(url, statusText) {
+        const cleanUrl = (typeof url === 'string') ? url.trim() : '';
+        const inputEl = document.getElementById('settingStoreBgImageUrl');
+        const previewEl = document.getElementById('storeBgImagePreview');
+        const promptEl = document.getElementById('storeBgEmptyPrompt');
+        const badgeEl = document.getElementById('storeBgImageStatusBadge');
+        if (inputEl) inputEl.value = cleanUrl;
+        if (previewEl && promptEl) {
+          if (cleanUrl) {
+            previewEl.src = cleanUrl;
+            previewEl.style.display = 'block';
+            promptEl.textContent = '📷 Click or select below to replace background photo';
+          } else {
+            previewEl.src = '';
+            previewEl.style.display = 'none';
+            promptEl.textContent = '🖼️ Click to upload full-page background photo';
+          }
+        }
+        if (badgeEl) {
+          badgeEl.textContent = statusText || (cleanUrl ? 'Active' : 'Theme Color');
+          badgeEl.style.background = cleanUrl ? 'rgba(16, 185, 129, 0.14)' : 'rgba(148, 163, 184, 0.16)';
+          badgeEl.style.color = cleanUrl ? '#10b981' : 'var(--text-muted)';
         }
       }
 
@@ -1457,153 +1748,166 @@
         }
       }
 
+      function applySettingsToAdminForm(data) {
+        if (!data || typeof data !== 'object') return;
+        if (data.maintenanceMode !== undefined) {
+          const toggle = document.getElementById('maintenanceModeToggle');
+          if (toggle) toggle.checked = !!data.maintenanceMode;
+          updateMaintenanceUIState(!!data.maintenanceMode);
+        }
+        if (data.maintenanceTitle) document.getElementById('settingMaintenanceTitle').value = data.maintenanceTitle;
+        if (data.maintenanceMessage) document.getElementById('settingMaintenanceMessage').value = data.maintenanceMessage;
+        if (data.maintenanceEstimatedReturn !== undefined) document.getElementById('settingMaintenanceEstimatedReturn').value = data.maintenanceEstimatedReturn;
+        if (data.maintenanceBypassKey) {
+          document.getElementById('settingMaintenanceBypassKey').value = data.maintenanceBypassKey;
+          const link = document.getElementById('maintenanceBypassLink');
+          if (link) link.href = `/?bypass=${encodeURIComponent(data.maintenanceBypassKey)}`;
+        }
+        if (data.maintenanceAllowWhatsAppOrders !== undefined) {
+          const wa = document.getElementById('settingMaintenanceWhatsApp');
+          if (wa) wa.checked = !!data.maintenanceAllowWhatsAppOrders;
+        }
+        if (data.storeName) document.getElementById('settingStoreName').value = data.storeName;
+        if (data.storeTagline) document.getElementById('settingStoreTagline').value = data.storeTagline;
+        if (data.announcement) document.getElementById('settingAnnouncement').value = data.announcement;
+        if (data.promoCode) document.getElementById('settingPromoCode').value = data.promoCode;
+        if (data.promoDiscount) document.getElementById('settingDiscountPercent').value = data.promoDiscount;
+        if (data.freeShippingThreshold) document.getElementById('settingShippingThreshold').value = data.freeShippingThreshold;
+        if (data.heroEyebrow) document.getElementById('settingHeroEyebrow').value = data.heroEyebrow;
+        if (data.heroHeadline) document.getElementById('settingHeroHeadline').value = data.heroHeadline;
+        if (data.heroDescription) document.getElementById('settingHeroDescription').value = data.heroDescription;
+        if (data.heroPrimaryCta) document.getElementById('settingHeroPrimaryCta').value = data.heroPrimaryCta;
+        if (data.heroSecondaryCta) document.getElementById('settingHeroSecondaryCta').value = data.heroSecondaryCta;
+        if (data.welcomeEyebrow) document.getElementById('settingWelcomeEyebrow').value = data.welcomeEyebrow;
+        if (data.welcomeTitle) document.getElementById('settingWelcomeTitle').value = data.welcomeTitle;
+        if (data.welcomeDescription) document.getElementById('settingWelcomeDescription').value = data.welcomeDescription;
+        if (data.heroImageUrl) {
+          document.getElementById('settingHeroImageUrl').value = data.heroImageUrl;
+          const hp = document.getElementById('heroImagePreview');
+          if (hp) hp.src = data.heroImageUrl;
+        }
+        if (data.welcomeImageUrl) {
+          document.getElementById('settingWelcomeImageUrl').value = data.welcomeImageUrl;
+          const wp = document.getElementById('welcomeImagePreview');
+          if (wp) wp.src = data.welcomeImageUrl;
+        }
+        if (data.storeBackgroundImageUrl !== undefined) {
+          updateStoreBgUI(data.storeBackgroundImageUrl);
+        }
+        if (data.brandMonogram) document.getElementById('settingBrandMonogram').value = data.brandMonogram;
+        if (data.footerBio) document.getElementById('settingFooterBio').value = data.footerBio;
+        if (data.footerYear !== undefined) document.getElementById('settingFooterYear').value = data.footerYear;
+        if (data.footerCopyright) document.getElementById('settingFooterCopyright').value = data.footerCopyright;
+        if (data.footerTagline) document.getElementById('settingFooterTagline').value = data.footerTagline;
+        if (data.whatsappNumber) document.getElementById('settingWhatsApp').value = data.whatsappNumber;
+        if (data.instagramHandle) document.getElementById('settingInstagram').value = data.instagramHandle;
+        if (data.tiktokHandle) document.getElementById('settingTikTok').value = data.tiktokHandle;
+        if (data.defaultThemeMode) {
+          const modeEl = document.getElementById('settingDefaultThemeMode');
+          if (modeEl && ['auto', 'light', 'dark'].includes(data.defaultThemeMode)) {
+            modeEl.value = data.defaultThemeMode;
+          }
+        }
+        if (data.themeAccentColor) {
+          applyThemeColor(data.themeAccentColor, '', { skipModeSwitch: true });
+          const picker = document.getElementById('themeColorPicker');
+          if (picker) picker.value = data.themeAccentColor;
+        }
+        if (data.darkTheme) {
+          selectedDarkPalette = data.darkTheme;
+          refreshDarkTileUI();
+        }
+        if (data.autoThemeEnabled !== undefined) {
+          const autoToggle = document.getElementById('autoThemeToggle');
+          if (autoToggle) autoToggle.checked = !!data.autoThemeEnabled;
+        }
+        if (data.autoThemeMode) {
+          const autoMode = document.getElementById('autoThemeMode');
+          if (autoMode) autoMode.value = data.autoThemeMode;
+        }
+        if (data.autoThemeInterval) {
+          const autoInterval = document.getElementById('autoThemeInterval');
+          if (autoInterval) autoInterval.value = String(data.autoThemeInterval);
+        }
+        if (data.autoThemeSmooth !== undefined) {
+          const autoSmooth = document.getElementById('autoThemeSmooth');
+          if (autoSmooth) autoSmooth.checked = !!data.autoThemeSmooth;
+        }
+        if (typeof updateAutoThemeBadgeUI === 'function') {
+          updateAutoThemeBadgeUI();
+        }
+      }
+
       // 3. Load Data into Form
       async function loadAdminData() {
+        const loadStartVersion = _adminMutationVersion;
+        let mergedSettings = {};
+        let backendSettingsLoaded = false;
+
         // Step A: Load local settings first for instant responsiveness
         try {
           const localSettingsRaw = localStorage.getItem('mr_store_settings');
           if (localSettingsRaw) {
-            const ls = JSON.parse(localSettingsRaw);
-            if (ls.maintenanceMode !== undefined) {
-              const toggle = document.getElementById('maintenanceModeToggle');
-              if (toggle) toggle.checked = !!ls.maintenanceMode;
-              updateMaintenanceUIState(!!ls.maintenanceMode);
-            }
-            if (ls.maintenanceTitle) document.getElementById('settingMaintenanceTitle').value = ls.maintenanceTitle;
-            if (ls.maintenanceMessage) document.getElementById('settingMaintenanceMessage').value = ls.maintenanceMessage;
-            if (ls.maintenanceEstimatedReturn !== undefined) document.getElementById('settingMaintenanceEstimatedReturn').value = ls.maintenanceEstimatedReturn;
-            if (ls.maintenanceBypassKey) {
-              document.getElementById('settingMaintenanceBypassKey').value = ls.maintenanceBypassKey;
-              const link = document.getElementById('maintenanceBypassLink');
-              if (link) link.href = `/?bypass=${encodeURIComponent(ls.maintenanceBypassKey)}`;
-            }
-            if (ls.maintenanceAllowWhatsAppOrders !== undefined) {
-              const wa = document.getElementById('settingMaintenanceWhatsApp');
-              if (wa) wa.checked = !!ls.maintenanceAllowWhatsAppOrders;
-            }
-            if (ls.storeName) document.getElementById('settingStoreName').value = ls.storeName;
-            if (ls.storeTagline) document.getElementById('settingStoreTagline').value = ls.storeTagline;
-            if (ls.announcement) document.getElementById('settingAnnouncement').value = ls.announcement;
-            if (ls.promoCode) document.getElementById('settingPromoCode').value = ls.promoCode;
-            if (ls.promoDiscount) document.getElementById('settingDiscountPercent').value = ls.promoDiscount;
-            if (ls.freeShippingThreshold) document.getElementById('settingShippingThreshold').value = ls.freeShippingThreshold;
-            if (ls.heroEyebrow) document.getElementById('settingHeroEyebrow').value = ls.heroEyebrow;
-            if (ls.heroHeadline) document.getElementById('settingHeroHeadline').value = ls.heroHeadline;
-            if (ls.heroDescription) document.getElementById('settingHeroDescription').value = ls.heroDescription;
-            if (ls.heroPrimaryCta) document.getElementById('settingHeroPrimaryCta').value = ls.heroPrimaryCta;
-            if (ls.heroSecondaryCta) document.getElementById('settingHeroSecondaryCta').value = ls.heroSecondaryCta;
-            if (ls.welcomeEyebrow) document.getElementById('settingWelcomeEyebrow').value = ls.welcomeEyebrow;
-            if (ls.welcomeTitle) document.getElementById('settingWelcomeTitle').value = ls.welcomeTitle;
-            if (ls.welcomeDescription) document.getElementById('settingWelcomeDescription').value = ls.welcomeDescription;
-            if (ls.heroImageUrl) {
-              document.getElementById('settingHeroImageUrl').value = ls.heroImageUrl;
-              const hp = document.getElementById('heroImagePreview');
-              if (hp) hp.src = ls.heroImageUrl;
-            }
-            if (ls.welcomeImageUrl) {
-              document.getElementById('settingWelcomeImageUrl').value = ls.welcomeImageUrl;
-              const wp = document.getElementById('welcomeImagePreview');
-              if (wp) wp.src = ls.welcomeImageUrl;
-            }
-            if (ls.brandMonogram) document.getElementById('settingBrandMonogram').value = ls.brandMonogram;
-            if (ls.footerBio) document.getElementById('settingFooterBio').value = ls.footerBio;
-            if (ls.footerYear) document.getElementById('settingFooterYear').value = ls.footerYear;
-            if (ls.footerCopyright) document.getElementById('settingFooterCopyright').value = ls.footerCopyright;
-            if (ls.footerTagline) document.getElementById('settingFooterTagline').value = ls.footerTagline;
-            if (ls.whatsappNumber) document.getElementById('settingWhatsApp').value = ls.whatsappNumber;
-            if (ls.instagramHandle) document.getElementById('settingInstagram').value = ls.instagramHandle;
-            if (ls.tiktokHandle) document.getElementById('settingTikTok').value = ls.tiktokHandle;
+            mergedSettings = JSON.parse(localSettingsRaw) || {};
+          }
+          const cachedBg = localStorage.getItem('mr_store_bg_image');
+          if (cachedBg && mergedSettings.storeBackgroundImageUrl === undefined) {
+            mergedSettings.storeBackgroundImageUrl = cachedBg;
+          }
+          if (_adminMutationVersion === loadStartVersion) {
+            applySettingsToAdminForm(mergedSettings);
           }
         } catch(e) {}
 
-        // Step B: Load Firestore cloud settings
+        // Step B: Load Node/Vercel backend API settings (authoritative for Passkey sessions)
         try {
-          const settingsDoc = await db.collection('store_settings').doc('general').get();
-          if (settingsDoc.exists) {
-            const data = settingsDoc.data();
-            if (data.maintenanceMode !== undefined) {
-              const toggle = document.getElementById('maintenanceModeToggle');
-              if (toggle) toggle.checked = !!data.maintenanceMode;
-              updateMaintenanceUIState(!!data.maintenanceMode);
-            }
-            if (data.maintenanceTitle) document.getElementById('settingMaintenanceTitle').value = data.maintenanceTitle;
-            if (data.maintenanceMessage) document.getElementById('settingMaintenanceMessage').value = data.maintenanceMessage;
-            if (data.maintenanceEstimatedReturn !== undefined) document.getElementById('settingMaintenanceEstimatedReturn').value = data.maintenanceEstimatedReturn;
-            if (data.maintenanceBypassKey) {
-              document.getElementById('settingMaintenanceBypassKey').value = data.maintenanceBypassKey;
-              const link = document.getElementById('maintenanceBypassLink');
-              if (link) link.href = `/?bypass=${encodeURIComponent(data.maintenanceBypassKey)}`;
-            }
-            if (data.maintenanceAllowWhatsAppOrders !== undefined) {
-              const wa = document.getElementById('settingMaintenanceWhatsApp');
-              if (wa) wa.checked = !!data.maintenanceAllowWhatsAppOrders;
-            }
-            if (data.storeName) document.getElementById('settingStoreName').value = data.storeName;
-            if (data.storeTagline) document.getElementById('settingStoreTagline').value = data.storeTagline;
-            if (data.announcement) document.getElementById('settingAnnouncement').value = data.announcement;
-            if (data.promoCode) document.getElementById('settingPromoCode').value = data.promoCode;
-            if (data.promoDiscount) document.getElementById('settingDiscountPercent').value = data.promoDiscount;
-            if (data.freeShippingThreshold) document.getElementById('settingShippingThreshold').value = data.freeShippingThreshold;
-            if (data.heroEyebrow) document.getElementById('settingHeroEyebrow').value = data.heroEyebrow;
-            if (data.heroHeadline) document.getElementById('settingHeroHeadline').value = data.heroHeadline;
-            if (data.heroDescription) document.getElementById('settingHeroDescription').value = data.heroDescription;
-            if (data.heroPrimaryCta) document.getElementById('settingHeroPrimaryCta').value = data.heroPrimaryCta;
-            if (data.heroSecondaryCta) document.getElementById('settingHeroSecondaryCta').value = data.heroSecondaryCta;
-            if (data.welcomeEyebrow) document.getElementById('settingWelcomeEyebrow').value = data.welcomeEyebrow;
-            if (data.welcomeTitle) document.getElementById('settingWelcomeTitle').value = data.welcomeTitle;
-            if (data.welcomeDescription) document.getElementById('settingWelcomeDescription').value = data.welcomeDescription;
-            if (data.heroImageUrl) {
-              document.getElementById('settingHeroImageUrl').value = data.heroImageUrl;
-              const hp = document.getElementById('heroImagePreview');
-              if (hp) hp.src = data.heroImageUrl;
-            }
-            if (data.welcomeImageUrl) {
-              document.getElementById('settingWelcomeImageUrl').value = data.welcomeImageUrl;
-              const wp = document.getElementById('welcomeImagePreview');
-              if (wp) wp.src = data.welcomeImageUrl;
-            }
-            if (data.brandMonogram) document.getElementById('settingBrandMonogram').value = data.brandMonogram;
-            if (data.footerBio) document.getElementById('settingFooterBio').value = data.footerBio;
-            if (data.footerYear) document.getElementById('settingFooterYear').value = data.footerYear;
-            if (data.footerCopyright) document.getElementById('settingFooterCopyright').value = data.footerCopyright;
-            if (data.footerTagline) document.getElementById('settingFooterTagline').value = data.footerTagline;
-            if (data.whatsappNumber) document.getElementById('settingWhatsApp').value = data.whatsappNumber;
-            if (data.instagramHandle) document.getElementById('settingInstagram').value = data.instagramHandle;
-            if (data.tiktokHandle) document.getElementById('settingTikTok').value = data.tiktokHandle;
-            if (data.themeAccentColor) {
-              applyThemeColor(data.themeAccentColor);
-              const picker = document.getElementById('themeColorPicker');
-              if (picker) picker.value = data.themeAccentColor;
-            }
-            if (data.darkTheme) {
-              selectedDarkPalette = data.darkTheme;
-              refreshDarkTileUI();
-            }
-            if (data.autoThemeEnabled !== undefined) {
-              const autoToggle = document.getElementById('autoThemeToggle');
-              if (autoToggle) autoToggle.checked = !!data.autoThemeEnabled;
-            }
-            if (data.autoThemeMode) {
-              const autoMode = document.getElementById('autoThemeMode');
-              if (autoMode) autoMode.value = data.autoThemeMode;
-            }
-            if (data.autoThemeInterval) {
-              const autoInterval = document.getElementById('autoThemeInterval');
-              if (autoInterval) autoInterval.value = String(data.autoThemeInterval);
-            }
-            if (data.autoThemeSmooth !== undefined) {
-              const autoSmooth = document.getElementById('autoThemeSmooth');
-              if (autoSmooth) autoSmooth.checked = !!data.autoThemeSmooth;
-            }
-            if (typeof updateAutoThemeBadgeUI === 'function') {
-              updateAutoThemeBadgeUI();
+          const res = await fetch('/api/settings', {
+            cache: 'no-store',
+            headers: getAdminApiHeaders(false)
+          });
+          if (res.ok) {
+            const apiSettings = await res.json();
+            if (apiSettings && typeof apiSettings === 'object' && !Array.isArray(apiSettings)) {
+              backendSettingsLoaded = true;
+              const localTs = _parseTimestampMs(mergedSettings.updatedAt);
+              const apiTs = _parseTimestampMs(apiSettings.updatedAt);
+              if (_adminMutationVersion === loadStartVersion && (!localTs || apiTs >= localTs)) {
+                mergedSettings = { ...mergedSettings, ...apiSettings };
+                persistSettingsLocally(mergedSettings);
+                applySettingsToAdminForm(mergedSettings);
+              }
             }
           }
-        } catch (err) {
-          console.warn('Using local settings fallback:', err.message);
+        } catch (err) {}
+
+        // Step C: Load Firestore cloud settings ONLY if backend failed/empty or Firestore is strictly newer
+        if (db) {
+          try {
+            const settingsDoc = await db.collection('store_settings').doc('general').get();
+            if (settingsDoc.exists && _adminMutationVersion === loadStartVersion) {
+              const cloudData = settingsDoc.data() || {};
+              const currentTs = _parseTimestampMs(mergedSettings.updatedAt);
+              const cloudTs = _parseTimestampMs(cloudData.updatedAt);
+              const shouldApplyCloud = !backendSettingsLoaded
+                ? (currentTs === 0 || cloudTs > currentTs)
+                : (cloudTs > 0 && cloudTs > currentTs);
+              if (shouldApplyCloud) {
+                mergedSettings = { ...mergedSettings, ...cloudData };
+                persistSettingsLocally(mergedSettings);
+                applySettingsToAdminForm(mergedSettings);
+              }
+            }
+          } catch (err) {
+            console.warn('Using local/API settings fallback:', err.message);
+          }
         }
 
-        // Step C: Load catalog from localStorage first, then merge cloud
+        // Step D: Load catalog from localStorage first, then merge Backend API & optional newer Firestore
+        if (_adminMutationVersion !== loadStartVersion) {
+          renderProductsTable();
+          return;
+        }
+
         try {
           const rawLocalProducts = localStorage.getItem('mr_custom_products');
           if (rawLocalProducts) {
@@ -1615,16 +1919,45 @@
           currentProducts = JSON.parse(JSON.stringify(window.MEMORY_REHAB_CATALOG || {}));
         }
 
+        let backendProductsLoaded = false;
         try {
-          const prodSnapshot = await db.collection('products').get();
-          if (!prodSnapshot.empty) {
-            prodSnapshot.forEach(doc => {
-              currentProducts[doc.id] = { id: doc.id, ...doc.data() };
-            });
-            persistProductsLocally();
+          const prodRes = await fetch('/api/products', { cache: 'no-store' });
+          if (prodRes.ok) {
+            const apiProds = await prodRes.json();
+            const list = Array.isArray(apiProds) ? apiProds : (Array.isArray(apiProds?.products) ? apiProds.products : []);
+            if (list.length > 0 && _adminMutationVersion === loadStartVersion) {
+              backendProductsLoaded = true;
+              list.forEach((p) => {
+                if (p && p.id) currentProducts[String(p.id)] = { ...(currentProducts[String(p.id)] || {}), ...p, id: String(p.id) };
+              });
+              persistProductsLocally();
+            }
           }
-        } catch (err) {
-          console.warn('Could not fetch cloud products, using local catalog:', err);
+        } catch (err) {}
+
+        if (db) {
+          try {
+            const prodSnapshot = await db.collection('products').get();
+            if (!prodSnapshot.empty && _adminMutationVersion === loadStartVersion) {
+              let mergedFromCloud = false;
+              prodSnapshot.forEach(doc => {
+                const cloudProd = doc.data() || {};
+                const existingProd = currentProducts[doc.id];
+                const existingTs = _parseTimestampMs(existingProd?.updatedAt);
+                const cloudTs = _parseTimestampMs(cloudProd.updatedAt);
+                const shouldApplyProd = !backendProductsLoaded
+                  ? (!existingProd || existingTs === 0 || cloudTs > existingTs)
+                  : (cloudTs > 0 && cloudTs > existingTs);
+                if (shouldApplyProd) {
+                  currentProducts[doc.id] = { id: doc.id, ...cloudProd };
+                  mergedFromCloud = true;
+                }
+              });
+              if (mergedFromCloud) persistProductsLocally();
+            }
+          } catch (err) {
+            console.warn('Could not fetch cloud products, using local/API catalog:', err.message);
+          }
         }
 
         // Auto-normalize legacy/small dollar prices (e.g. 45 -> 45000)
@@ -1678,8 +2011,15 @@
         return matchedName;
       }
 
-      function applyThemeColor(hex, labelName = '') {
+      function applyThemeColor(hex, labelName = '', opts = {}) {
         if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+
+        if (!opts.skipModeSwitch && document.documentElement.getAttribute('data-theme') === 'dark') {
+          if (typeof window.applyThemeGlobal === 'function') {
+            window.applyThemeGlobal('light');
+            try { localStorage.setItem('mr_theme', 'light'); } catch (e) {}
+          }
+        }
 
         if (typeof window.applyStorefrontThemeColor === 'function') {
           window.applyStorefrontThemeColor(hex);
@@ -1689,7 +2029,7 @@
           ? window.computeLightThemeTokens(hex)
           : null;
 
-        localStorage.setItem('mr_light_accent', hex);
+        try { localStorage.setItem('mr_light_accent', hex); } catch (e) {}
 
         const matchedName = syncActiveSwatchUI(hex) || labelName;
         if (tokens) {
@@ -1707,7 +2047,6 @@
         }
       }
 
-
       // Swatch buttons (light mode)
       document.querySelectorAll('.theme-swatch-btn').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1724,30 +2063,43 @@
         applyThemeColor(e.target.value, 'Custom');
       });
 
-      // Save light theme to Firestore & LocalStorage
+      // Save Storefront Default Theme Mode
+      document.getElementById('saveDefaultThemeModeBtn')?.addEventListener('click', async () => {
+        const modeSelect = document.getElementById('settingDefaultThemeMode');
+        const defaultThemeMode = modeSelect ? modeSelect.value : 'auto';
+        if (defaultThemeMode === 'light' || defaultThemeMode === 'dark') {
+          if (typeof window.applyThemeGlobal === 'function') {
+            window.applyThemeGlobal(defaultThemeMode);
+          }
+          try { localStorage.setItem('mr_theme', defaultThemeMode); } catch (e) {}
+        }
+        await persistStoreSettings(
+          { defaultThemeMode },
+          `Storefront default mode set to "${defaultThemeMode}"!`,
+          defaultThemeMode === 'dark' ? '🌙' : (defaultThemeMode === 'light' ? '☀️' : '🌗')
+        );
+      });
+
+      document.getElementById('settingDefaultThemeMode')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        if ((val === 'light' || val === 'dark') && typeof window.applyThemeGlobal === 'function') {
+          window.applyThemeGlobal(val);
+        }
+      });
+
+      // Save light theme to LocalStorage + Backend API + optional Firestore
       document.getElementById('saveThemeColorBtn')?.addEventListener('click', async () => {
         const picker = document.getElementById('themeColorPicker');
         const color = picker ? picker.value : '#f48bb3';
-        localStorage.setItem('mr_light_accent', color);
-        try {
-          const raw = localStorage.getItem('mr_store_settings');
-          const current = raw ? JSON.parse(raw) : {};
-          current.themeAccentColor = color;
-          localStorage.setItem('mr_store_settings', JSON.stringify(current));
-        } catch(e) {}
+        const modeSelect = document.getElementById('settingDefaultThemeMode');
+        const defaultThemeMode = modeSelect ? modeSelect.value : 'auto';
 
-        try {
-          await db.collection('store_settings').doc('general').set({ themeAccentColor: color }, { merge: true });
-          if (typeof window.showToast === 'function') {
-            window.showToast('Light theme saved! Storefront updated live.', '🎨');
-          } else {
-            alert('Light theme saved: ' + color);
-          }
-        } catch (err) {
-          if (typeof window.showToast === 'function') {
-            window.showToast('Saved locally! Cloud sync pending.', '💾');
-          }
-        }
+        applyThemeColor(color);
+        await persistStoreSettings(
+          { themeAccentColor: color, defaultThemeMode },
+          'Light theme saved! Storefront updated live.',
+          '🎨'
+        );
       });
 
       // Reset light theme to rose pink
@@ -1756,10 +2108,11 @@
         applyThemeColor(defaultColor, 'Rose Pink');
         const picker = document.getElementById('themeColorPicker');
         if (picker) picker.value = defaultColor;
-        try {
-          await db.collection('store_settings').doc('general').set({ themeAccentColor: defaultColor }, { merge: true });
-          if (typeof window.showToast === 'function') window.showToast('Theme reset to Classic Rose Pink!', '🌸');
-        } catch (err) { console.warn('Reset colour error:', err); }
+        await persistStoreSettings(
+          { themeAccentColor: defaultColor },
+          'Theme reset to Classic Rose Pink!',
+          '🌸'
+        );
       });
 
       // Initialize Theme Studio preview on boot
@@ -1767,47 +2120,82 @@
         const savedLight = localStorage.getItem('mr_light_accent') || '#f48bb3';
         const picker = document.getElementById('themeColorPicker');
         if (picker && /^#[0-9a-fA-F]{6}$/.test(savedLight)) picker.value = savedLight;
-        applyThemeColor(savedLight);
+        applyThemeColor(savedLight, '', { skipModeSwitch: true });
       })();
 
-      // ── Dark Palette Tile Selection ──
+      // ── Dark Palette Tile Selection & Live Preview ──
       let selectedDarkPalette = localStorage.getItem('mr_dark_palette') || 'obsidian-rose';
+
+      function updateDarkPreviewBox(key) {
+        const palette = (typeof window.DARK_PALETTES !== 'undefined' && window.DARK_PALETTES[key])
+          ? window.DARK_PALETTES[key]
+          : null;
+        const previewBox = document.getElementById('adminDarkLivePreview');
+        const chip = document.getElementById('darkPreviewSwatchChip');
+        if (previewBox && palette) {
+          const pHex = (palette.primary || '#f472b6').toLowerCase();
+          const pr = parseInt(pHex.slice(1, 3), 16) || 244;
+          const pg = parseInt(pHex.slice(3, 5), 16) || 114;
+          const pb = parseInt(pHex.slice(5, 7), 16) || 182;
+          const pLum = (0.2126 * pr + 0.7152 * pg + 0.0722 * pb) / 255;
+          previewBox.style.setProperty('--preview-bg-base', palette.bgBase);
+          previewBox.style.setProperty('--preview-bg-gradient', palette.bgGrad);
+          previewBox.style.setProperty('--preview-glass-card', palette.glassCard);
+          previewBox.style.setProperty('--preview-border', palette.glassBorder);
+          previewBox.style.setProperty('--preview-text-main', '#f9fafb');
+          previewBox.style.setProperty('--preview-text-secondary', '#d1d5db');
+          previewBox.style.setProperty('--preview-text-muted', '#94a3b8');
+          previewBox.style.setProperty('--preview-primary', palette.primary);
+          previewBox.style.setProperty('--preview-primary-hover', palette.primaryHover);
+          previewBox.style.setProperty('--preview-primary-glow', palette.primaryGlow);
+          previewBox.style.setProperty('--preview-btn-text', pLum > 0.55 ? '#0b0d13' : '#ffffff');
+          previewBox.style.setProperty('--preview-btn-border', 'rgba(255,255,255,0.28)');
+        }
+        if (chip) {
+          chip.textContent = palette ? `${palette.label} • ${palette.primary}` : key;
+        }
+      }
 
       function refreshDarkTileUI() {
         document.querySelectorAll('.dark-palette-tile').forEach(tile => {
           const isActive = tile.dataset.palette === selectedDarkPalette;
           tile.classList.toggle('dark-tile-active', isActive);
         });
-        const label = (typeof DARK_PALETTES !== 'undefined' && DARK_PALETTES[selectedDarkPalette])
-          ? DARK_PALETTES[selectedDarkPalette].label : selectedDarkPalette;
+        const label = (typeof window.DARK_PALETTES !== 'undefined' && window.DARK_PALETTES[selectedDarkPalette])
+          ? window.DARK_PALETTES[selectedDarkPalette].label : selectedDarkPalette;
         const preview = document.getElementById('darkPalettePreviewName');
         if (preview) preview.textContent = label;
+        updateDarkPreviewBox(selectedDarkPalette);
       }
 
       document.getElementById('darkPaletteGrid')?.addEventListener('click', (e) => {
         const tile = e.target.closest('.dark-palette-tile');
         if (!tile) return;
         selectedDarkPalette = tile.dataset.palette;
+        try { localStorage.setItem('mr_dark_palette', selectedDarkPalette); } catch (err) {}
         refreshDarkTileUI();
-        // Live preview: if currently dark mode, apply immediately
-        if (typeof applyDarkThemePalette === 'function') {
-          applyDarkThemePalette(selectedDarkPalette);
+        if (typeof window.applyThemeGlobal === 'function') {
+          window.applyThemeGlobal('dark');
+          try { localStorage.setItem('mr_theme', 'dark'); } catch (err) {}
+        }
+        if (typeof window.applyDarkThemePalette === 'function') {
+          window.applyDarkThemePalette(selectedDarkPalette);
         }
       });
 
-      // Save dark palette to Firestore
+      // Save dark palette to LocalStorage + Backend API + optional Firestore
       document.getElementById('saveDarkPaletteBtn')?.addEventListener('click', async () => {
-        try {
-          await db.collection('store_settings').doc('general').set({ darkTheme: selectedDarkPalette }, { merge: true });
-          localStorage.setItem('mr_dark_palette', selectedDarkPalette);
-          if (typeof window.showToast === 'function') {
-            window.showToast('Dark palette saved for all customers!', '🌙');
-          } else {
-            alert('Dark palette saved: ' + selectedDarkPalette);
-          }
-        } catch (err) {
-          alert('Dark palette save error: ' + err.message);
+        const modeSelect = document.getElementById('settingDefaultThemeMode');
+        const defaultThemeMode = modeSelect ? modeSelect.value : 'auto';
+        try { localStorage.setItem('mr_dark_palette', selectedDarkPalette); } catch (e) {}
+        if (typeof window.applyDarkThemePalette === 'function') {
+          window.applyDarkThemePalette(selectedDarkPalette);
         }
+        await persistStoreSettings(
+          { darkTheme: selectedDarkPalette, defaultThemeMode },
+          'Dark palette saved for all customers!',
+          '🌙'
+        );
       });
 
       refreshDarkTileUI();
@@ -1863,7 +2251,7 @@
       autoThemeInterval?.addEventListener('change', updateAutoThemeBadgeUI);
       autoThemeMode?.addEventListener('change', updateAutoThemeBadgeUI);
 
-      // Save & Broadcast Auto-Theme Schedule to Firestore
+      // Save & Broadcast Auto-Theme Schedule
       saveAutoThemeBtn?.addEventListener('click', async () => {
         const enabled  = autoThemeToggle ? autoThemeToggle.checked : false;
         const interval = parseInt(autoThemeInterval ? autoThemeInterval.value : '30', 10) || 30;
@@ -1874,14 +2262,13 @@
         saveAutoThemeBtn.textContent = 'Broadcasting…';
 
         try {
-          await db.collection('store_settings').doc('general').set({
+          await persistStoreSettings({
             autoThemeEnabled: enabled,
             autoThemeInterval: interval,
             autoThemeMode: mode,
             autoThemeSmooth: smooth
-          }, { merge: true });
+          });
 
-          // Also activate locally
           if (typeof window.initAutoThemeScheduler === 'function') {
             window.initAutoThemeScheduler({ enabled, interval, mode, smooth });
           }
@@ -1890,11 +2277,7 @@
 
           if (typeof window.showToast === 'function') {
             window.showToast(enabled ? `Auto-theme active every ${interval}s across all devices!` : 'Auto-theme schedule turned off', enabled ? '⏰' : '⏸');
-          } else {
-            alert(enabled ? `Auto-theme active every ${interval}s!` : 'Auto-theme schedule disabled');
           }
-        } catch(err) {
-          alert('Save Auto-Theme Error: ' + err.message);
         } finally {
           saveAutoThemeBtn.disabled = false;
           saveAutoThemeBtn.textContent = '💾 Save & Broadcast Schedule';
@@ -1904,17 +2287,50 @@
       async function uploadSelectedImage(file, targetKey) {
         if (!file) return;
 
-        const isHero = targetKey === 'hero';
-        const previewImg = document.getElementById(isHero ? 'heroImagePreview' : 'welcomeImagePreview');
-        const badgeEl = document.getElementById(isHero ? 'heroImageStatusBadge' : 'welcomeImageStatusBadge');
-        const fieldId = isHero ? 'settingHeroImageUrl' : 'settingWelcomeImageUrl';
-        const inputEl = document.getElementById(fieldId);
+        const targetMap = {
+          hero: {
+            previewId: 'heroImagePreview',
+            badgeId: 'heroImageStatusBadge',
+            fieldId: 'settingHeroImageUrl',
+            settingKey: 'heroImageUrl',
+            folder: 'hero-assets',
+            fallbackUrl: 'photo_2026-09-09_17-33-58.jpg',
+            label: 'Hero banner'
+          },
+          welcome: {
+            previewId: 'welcomeImagePreview',
+            badgeId: 'welcomeImageStatusBadge',
+            fieldId: 'settingWelcomeImageUrl',
+            settingKey: 'welcomeImageUrl',
+            folder: 'welcome-assets',
+            fallbackUrl: 'photo_2026-09-09_20-12-25.jpg',
+            label: 'Welcome banner'
+          },
+          storeBg: {
+            previewId: 'storeBgImagePreview',
+            badgeId: 'storeBgImageStatusBadge',
+            fieldId: 'settingStoreBgImageUrl',
+            settingKey: 'storeBackgroundImageUrl',
+            folder: 'bg-assets',
+            fallbackUrl: '',
+            label: 'Storefront background'
+          }
+        };
+        const cfg = targetMap[targetKey] || targetMap.hero;
+        const previewImg = document.getElementById(cfg.previewId);
+        const badgeEl = document.getElementById(cfg.badgeId);
+        const inputEl = document.getElementById(cfg.fieldId);
 
-        // 1. INSTANT PREVIEW (0ms latency — instant visual feedback on card)
+        // 1. INSTANT PREVIEW (0ms latency)
+        const blobPreviewUrl = URL.createObjectURL(file);
         if (previewImg) {
-          previewImg.src = URL.createObjectURL(file);
+          previewImg.src = blobPreviewUrl;
           previewImg.style.display = 'block';
           previewImg.style.opacity = '0.8';
+        }
+        if (targetKey === 'storeBg') {
+          const promptEl = document.getElementById('storeBgEmptyPrompt');
+          if (promptEl) promptEl.textContent = '📷 Click or select below to replace background photo';
         }
         if (badgeEl) {
           badgeEl.textContent = '⏳ Uploading...';
@@ -1923,11 +2339,10 @@
         }
 
         // 2. Upload to Vercel Blob CDN in background
-        const uploadedUrl = await uploadImageToStorage(file, isHero ? 'hero-assets' : 'welcome-assets');
+        const uploadedUrl = await uploadImageToStorage(file, cfg.folder);
         const finalUrl = uploadedUrl || null;
 
         if (previewImg) previewImg.style.opacity = '1';
-        const settings = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
 
         if (finalUrl) {
           if (inputEl) inputEl.value = finalUrl;
@@ -1937,8 +2352,13 @@
             badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
             badgeEl.style.color = '#10b981';
           }
+          await persistStoreSettings(
+            { [cfg.settingKey]: finalUrl },
+            `${cfg.label} uploaded to Vercel Blob!`,
+            '🖼️'
+          );
         } else {
-          // Fallback to data URL
+          // Fallback to data URL when CDN isn't configured locally
           const reader = new FileReader();
           reader.onload = async function(evt) {
             const dataUrl = evt.target.result;
@@ -1949,30 +2369,13 @@
               badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
               badgeEl.style.color = '#10b981';
             }
-            const fallbackSettings = { ...settings, ...{ [isHero ? 'heroImageUrl' : 'welcomeImageUrl']: dataUrl } };
-            persistSettingsLocally(fallbackSettings);
+            await persistStoreSettings(
+              { [cfg.settingKey]: dataUrl },
+              `${cfg.label} preview ready & saved!`,
+              '📷'
+            );
           };
           reader.readAsDataURL(file);
-        }
-
-        const updates = isHero
-          ? { heroImageUrl: finalUrl || inputEl?.value || 'photo_2026-09-09_17-33-58.jpg' }
-          : { welcomeImageUrl: finalUrl || inputEl?.value || 'photo_2026-09-09_20-12-25.jpg' };
-
-        const nextSettings = { ...settings, ...updates };
-        persistSettingsLocally(nextSettings);
-
-        try {
-          await db.collection('store_settings').doc('general').set(updates, { merge: true });
-          if (typeof window.showToast === 'function') {
-            if (finalUrl) {
-              window.showToast(isHero ? 'Hero banner uploaded to Vercel Blob!' : 'Welcome banner uploaded to Vercel Blob!', '🖼️');
-            } else {
-              window.showToast(isHero ? 'Hero banner preview ready & saved!' : 'Welcome banner preview ready & saved!', '📷');
-            }
-          }
-        } catch (err) {
-          console.warn('Image upload sync warning:', err.message);
         }
       }
 
@@ -1982,6 +2385,9 @@
       });
       document.getElementById('welcomeUploadZone')?.addEventListener('click', () => {
         document.getElementById('welcomeImageUploadInput')?.click();
+      });
+      document.getElementById('storeBgUploadZone')?.addEventListener('click', () => {
+        document.getElementById('storeBgImageUploadInput')?.click();
       });
 
       // Live URL input updates preview instantly
@@ -1995,6 +2401,22 @@
         const wp = document.getElementById('welcomeImagePreview');
         if (wp && val) wp.src = val;
       });
+      document.getElementById('settingStoreBgImageUrl')?.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        updateStoreBgUI(val);
+        if (typeof window.applyStorefrontBackgroundImage === 'function') {
+          window.applyStorefrontBackgroundImage(val);
+        }
+      });
+
+      document.getElementById('clearStoreBgImageBtn')?.addEventListener('click', async () => {
+        updateStoreBgUI('', 'Cleared');
+        await persistStoreSettings(
+          { storeBackgroundImageUrl: '' },
+          'Storefront background image cleared — theme color active!',
+          '🎨'
+        );
+      });
 
       document.getElementById('heroImageUploadInput')?.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
@@ -2005,6 +2427,12 @@
       document.getElementById('welcomeImageUploadInput')?.addEventListener('change', async (e) => {
         const file = e.target.files && e.target.files[0];
         if (file) await uploadSelectedImage(file, 'welcome');
+        e.target.value = '';
+      });
+
+      document.getElementById('storeBgImageUploadInput')?.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) await uploadSelectedImage(file, 'storeBg');
         e.target.value = '';
       });
 
@@ -2091,11 +2519,17 @@
           if (typeof window.showToast === 'function') {
             window.showToast(`Deleted "${pName}"`, '🗑️');
           }
-          if (db) {
-            db.collection('products').doc(id).delete().catch((err) => {
-              console.warn('Cloud delete notice:', err.message);
-            });
-          }
+          deleteProductRemote(id);
+        }
+      });
+
+      // Immediate save when toggling In Stock / Sold Out in table
+      adminProductsTbody?.addEventListener('change', (e) => {
+        const stockSelect = e.target.closest('[data-field="inStock"]');
+        if (!stockSelect) return;
+        const tr = stockSelect.closest('tr[data-id]');
+        if (tr && tr.dataset.id) {
+          saveSingleProduct(tr.dataset.id, tr.querySelector('[data-action="save-row"]'));
         }
       });
 
@@ -2167,26 +2601,21 @@
         }
 
         if (!finalUrl) {
+          const rowId = targetUploadRowId;
           const reader = new FileReader();
           reader.onload = async function(evt) {
             const dataUrl = evt.target.result;
-            currentProducts[targetUploadRowId].image = dataUrl;
+            currentProducts[rowId].image = dataUrl;
 
             if (tr) {
               const img = tr.querySelector('.admin-thumb-wrap img');
               if (img) img.src = dataUrl;
             }
 
-            try {
-              await db.collection('products').doc(targetUploadRowId).set({ image: dataUrl }, { merge: true });
-              if (typeof window.showToast === 'function') {
-                window.showToast('Product photo updated & saved!', '📷');
-              }
-            } catch(err) {
-              console.warn('Image save error:', err);
-            }
+            await persistSingleProduct(rowId, currentProducts[rowId], 'Product photo updated & saved!', '📷');
           };
           reader.readAsDataURL(file);
+          e.target.value = '';
           return;
         }
 
@@ -2197,14 +2626,7 @@
           if (img) img.src = finalUrl;
         }
 
-        try {
-          await db.collection('products').doc(targetUploadRowId).set({ image: finalUrl }, { merge: true });
-          if (typeof window.showToast === 'function') {
-            window.showToast('Product photo uploaded to Vercel Blob & saved to cloud!', '📷');
-          }
-        } catch(err) {
-          console.warn('Image save error:', err);
-        }
+        await persistSingleProduct(targetUploadRowId, currentProducts[targetUploadRowId], 'Product photo uploaded & saved!', '📷');
 
         e.target.value = '';
       });
@@ -2317,13 +2739,7 @@
           window.showToast(`Deleted "${pName}"`, '🗑️');
         }
 
-        if (db) {
-          try {
-            await db.collection('products').doc(idToDelete).delete();
-          } catch(err) {
-            console.warn('Cloud delete notice:', err.message);
-          }
-        }
+        await deleteProductRemote(idToDelete);
       });
 
       async function handleModalFile(file) {
@@ -2525,22 +2941,17 @@
           ...updatedData
         };
 
-        // 1. Instant Local Persistence (Immediate Storefront Sync)
-        persistProductsLocally();
+        // 1. Instant Local Persistence + Backend API + optional Firestore
         renderProductsTable();
         closeDetailModal();
 
-        if (typeof window.showToast === 'function') {
-          window.showToast(name + ' specs saved to live store!', '✦');
-        }
-
-        // 2. Cloud Sync in Background
         try {
-          if (db && savedId) {
-            await db.collection('products').doc(savedId).set(currentProducts[savedId], { merge: true });
-          }
-        } catch(err) {
-          console.warn('Cloud sync notice (offline/permissions):', err.message);
+          await persistSingleProduct(
+            savedId,
+            currentProducts[savedId],
+            name + ' specs saved to live store!',
+            '✦'
+          );
         } finally {
           saveModalProdBtn.disabled = false;
           saveModalProdBtn.textContent = 'Save Formulation';
@@ -2613,20 +3024,12 @@
         currentProducts[id].badge = badge;
         currentProducts[id].inStock = inStock;
 
-        // Save locally first
-        persistProductsLocally();
-        if (typeof window.showToast === 'function') {
-          window.showToast(name + ' updated to ₦' + Number(price).toLocaleString('en-NG') + '!', '✦');
-        }
-
-        // Cloud sync
-        if (db) {
-          try {
-            await db.collection('products').doc(id).set(currentProducts[id], { merge: true });
-          } catch (err) {
-            console.warn('Cloud sync error:', err.message);
-          }
-        }
+        await persistSingleProduct(
+          id,
+          currentProducts[id],
+          name + ' updated to ₦' + Number(price).toLocaleString('en-NG') + '!',
+          '✦'
+        );
 
         if (triggerBtn) {
           triggerBtn.textContent = '✓ Saved';
@@ -2659,25 +3062,54 @@
             currentProducts[id].inStock = inStock;
           });
 
-          // 1. Save Locally
-          persistProductsLocally();
-          if (typeof window.showToast === 'function') {
-            window.showToast('All product prices & titles published live!', '✓');
-          }
+          // Also collect current Storefront & Theme settings from active controls so "Save All Changes" persists everything cleanly
+          const settingsPatch = {
+            maintenanceMode: !!document.getElementById('maintenanceModeToggle')?.checked,
+            maintenanceTitle: document.getElementById('settingMaintenanceTitle')?.value.trim() || 'Laboratory Restock & Routine Formulation Update',
+            maintenanceMessage: document.getElementById('settingMaintenanceMessage')?.value.trim() || '',
+            maintenanceEstimatedReturn: document.getElementById('settingMaintenanceEstimatedReturn')?.value.trim() || '',
+            maintenanceBypassKey: document.getElementById('settingMaintenanceBypassKey')?.value.trim() || '',
+            maintenanceAllowWhatsAppOrders: !!document.getElementById('settingMaintenanceWhatsApp')?.checked,
+            storeName: document.getElementById('settingStoreName')?.value.trim() || 'Memory Rehab Lab',
+            storeTagline: document.getElementById('settingStoreTagline')?.value.trim() || 'Botanical Skincare',
+            announcement: document.getElementById('settingAnnouncement')?.value.trim() || '',
+            promoCode: document.getElementById('settingPromoCode')?.value.trim().toUpperCase() || 'GLOW15',
+            promoDiscount: parseInt(document.getElementById('settingDiscountPercent')?.value, 10) || 15,
+            freeShippingThreshold: parseFloat(document.getElementById('settingShippingThreshold')?.value) || 70000,
+            whatsappNumber: document.getElementById('settingWhatsApp')?.value.trim() || '+2349112488271',
+            instagramHandle: document.getElementById('settingInstagram')?.value.trim() || 'memoryrehab.co',
+            tiktokHandle: document.getElementById('settingTikTok')?.value.trim() || 'memoryrehab.co',
+            heroEyebrow: document.getElementById('settingHeroEyebrow')?.value.trim() || 'Step-by-Step Clinical Care',
+            heroHeadline: document.getElementById('settingHeroHeadline')?.value.trim() || 'Healthy skin starts with a rehabilitated barrier.',
+            heroDescription: document.getElementById('settingHeroDescription')?.value.trim() || '',
+            heroPrimaryCta: document.getElementById('settingHeroPrimaryCta')?.value.trim() || 'Shop 3-Step Routine',
+            heroSecondaryCta: document.getElementById('settingHeroSecondaryCta')?.value.trim() || 'Build Routine & Save 15%',
+            welcomeEyebrow: document.getElementById('settingWelcomeEyebrow')?.value.trim() || 'Apothecary Welcome',
+            welcomeTitle: document.getElementById('settingWelcomeTitle')?.value.trim() || 'Your skin barrier, restored with pure botanicals.',
+            welcomeDescription: document.getElementById('settingWelcomeDescription')?.value.trim() || '',
+            brandMonogram: (document.getElementById('settingBrandMonogram')?.value || 'MR').toUpperCase().slice(0, 4),
+            footerBio: document.getElementById('settingFooterBio')?.value.trim() || '',
+            footerYear: document.getElementById('settingFooterYear')?.value.trim() || '',
+            footerCopyright: document.getElementById('settingFooterCopyright')?.value.trim() || 'Memory Rehab Lab. All rights reserved.',
+            footerTagline: document.getElementById('settingFooterTagline')?.value.trim() || '',
+            heroImageUrl: document.getElementById('settingHeroImageUrl')?.value.trim() || 'photo_2026-09-09_17-33-58.jpg',
+            welcomeImageUrl: document.getElementById('settingWelcomeImageUrl')?.value.trim() || 'photo_2026-09-09_20-12-25.jpg',
+            storeBackgroundImageUrl: document.getElementById('settingStoreBgImageUrl')?.value.trim() || '',
+            themeAccentColor: document.getElementById('themeColorPicker')?.value || '#f48bb3',
+            darkTheme: selectedDarkPalette || 'obsidian-rose',
+            defaultThemeMode: document.getElementById('settingDefaultThemeMode')?.value || 'auto',
+            autoThemeEnabled: !!document.getElementById('autoThemeToggle')?.checked,
+            autoThemeMode: document.getElementById('autoThemeMode')?.value || 'adaptive',
+            autoThemeInterval: parseInt(document.getElementById('autoThemeInterval')?.value, 10) || 30,
+            autoThemeSmooth: document.getElementById('autoThemeSmooth')?.checked !== false
+          };
 
-          // 2. Push to Cloud
-          try {
-            const batch = db.batch();
-            Object.keys(currentProducts).forEach(id => {
-              const docRef = db.collection('products').doc(id);
-              batch.set(docRef, currentProducts[id], { merge: true });
-            });
-            await batch.commit();
-          } catch(cloudErr) {
-            console.warn('Cloud batch notice:', cloudErr.message);
-          }
+          await persistStoreSettings(settingsPatch);
+          await persistProductsCatalog(currentProducts, 'All changes & catalog published live!', '✓');
         } catch (err) {
-          alert('Save Notice: ' + err.message);
+          if (typeof window.showToast === 'function') {
+            window.showToast('Saved locally (' + err.message + ')', '💾');
+          }
         } finally {
           adminSaveAllBtn.disabled = false;
           adminSaveAllBtn.textContent = '💾 Save All Changes';
@@ -2718,23 +3150,12 @@
           maintenanceAllowWhatsAppOrders
         };
 
-        // 1. Save locally
-        const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-        const merged = { ...existing, ...maintenanceData };
-        persistSettingsLocally(merged);
-
-        if (typeof window.showToast === 'function') {
-          window.showToast(maintenanceMode ? '⚠️ Maintenance Mode activated live!' : '🟢 Storefront published live!', '🛡️');
-        }
-
-        // 2. Push to Firestore
         try {
-          await db.collection('store_settings').doc('general').set({
-            ...maintenanceData,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-          }, { merge: true });
-        } catch (err) {
-          console.warn('Maintenance cloud save notice:', err.message);
+          await persistStoreSettings(
+            maintenanceData,
+            maintenanceMode ? '⚠️ Maintenance Mode activated live!' : '🟢 Storefront published live!',
+            '🛡️'
+          );
         } finally {
           saveMaintenanceBtn.disabled = false;
           saveMaintenanceBtn.textContent = 'Save Maintenance Settings';
@@ -2883,24 +3304,11 @@
           tiktokHandle
         };
 
-        const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-        const nextSettings = { ...existing, ...settingsUpdate };
-        persistSettingsLocally(nextSettings);
-
-        if (typeof window.showToast === 'function') {
-          window.showToast('Store settings & promos saved live!', '📢');
-        }
-
-        if (db) {
-          try {
-            await db.collection('store_settings').doc('general').set({
-              ...settingsUpdate,
-              updatedAt: firebase?.firestore?.FieldValue ? firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
-            }, { merge: true });
-          } catch (err) {
-            console.warn('Cloud settings notice:', err.message);
-          }
-        }
+        await persistStoreSettings(
+          settingsUpdate,
+          'Store settings & promos saved live!',
+          '📢'
+        );
 
         saveSettingsBtn.disabled = false;
         saveSettingsBtn.textContent = '✓ Saved!';
@@ -2933,23 +3341,11 @@
           welcomeDescription
         };
 
-        const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-        persistSettingsLocally({ ...existing, ...copyData });
-
-        if (typeof window.showToast === 'function') {
-          window.showToast('Homepage copy updated live!', '📝');
-        }
-
-        if (db) {
-          try {
-            await db.collection('store_settings').doc('general').set({
-              ...copyData,
-              updatedAt: firebase?.firestore?.FieldValue ? firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
-            }, { merge: true });
-          } catch(err) {
-            console.warn('Cloud copy notice:', err.message);
-          }
-        }
+        await persistStoreSettings(
+          copyData,
+          'Homepage copy updated live!',
+          '📝'
+        );
 
         saveBrandCopyBtn.disabled = false;
         saveBrandCopyBtn.textContent = '✓ Saved!';
@@ -2964,25 +3360,16 @@
 
         const heroImageUrl = document.getElementById('settingHeroImageUrl')?.value.trim() || 'photo_2026-09-09_17-33-58.jpg';
         const welcomeImageUrl = document.getElementById('settingWelcomeImageUrl')?.value.trim() || 'photo_2026-09-09_20-12-25.jpg';
+        const storeBackgroundImageUrl = document.getElementById('settingStoreBgImageUrl')?.value.trim() || '';
 
-        const assetData = { heroImageUrl, welcomeImageUrl };
-        const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-        persistSettingsLocally({ ...existing, ...assetData });
+        const assetData = { heroImageUrl, welcomeImageUrl, storeBackgroundImageUrl };
+        updateStoreBgUI(storeBackgroundImageUrl);
 
-        if (typeof window.showToast === 'function') {
-          window.showToast('Visual assets updated live!', '🖼️');
-        }
-
-        if (db) {
-          try {
-            await db.collection('store_settings').doc('general').set({
-              ...assetData,
-              updatedAt: firebase?.firestore?.FieldValue ? firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
-            }, { merge: true });
-          } catch(err) {
-            console.warn('Cloud visual assets notice:', err.message);
-          }
-        }
+        await persistStoreSettings(
+          assetData,
+          'Visual assets & background saved live!',
+          '🖼️'
+        );
 
         saveVisualAssetsBtn.disabled = false;
         saveVisualAssetsBtn.textContent = '✓ Saved!';
@@ -3003,29 +3390,11 @@
 
         const footerData = { brandMonogram, footerBio, footerYear, footerCopyright, footerTagline };
 
-        try {
-          const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-          localStorage.setItem('mr_store_settings', JSON.stringify({ ...existing, ...footerData }));
-        } catch(e) {}
-
-        if (typeof window.applyStorefrontTextSettings === 'function') {
-          window.applyStorefrontTextSettings(footerData);
-        }
-
-        if (typeof window.showToast === 'function') {
-          window.showToast('Footer & brand identity saved!', '🏷️');
-        }
-
-        if (db) {
-          try {
-            await db.collection('store_settings').doc('general').set({
-              ...footerData,
-              updatedAt: firebase?.firestore?.FieldValue ? firebase.firestore.FieldValue.serverTimestamp() : new Date().toISOString()
-            }, { merge: true });
-          } catch (err) {
-            console.warn('Cloud footer settings notice:', err.message);
-          }
-        }
+        await persistStoreSettings(
+          footerData,
+          'Footer & brand identity saved!',
+          '🏷️'
+        );
 
         saveFooterSettingsBtn.disabled = false;
         saveFooterSettingsBtn.textContent = '✓ Saved!';
@@ -3033,7 +3402,7 @@
       });
 
       seedDatabaseBtn?.addEventListener('click', async () => {
-        if (!confirm('This will synchronize all catalog formulations into your Local Storage & Firebase Cloud. Continue?')) {
+        if (!confirm('This will synchronize all catalog formulations into your Local Storage, Backend & Cloud. Continue?')) {
           return;
         }
 
@@ -3043,7 +3412,6 @@
         try {
           const catalog = window.MEMORY_REHAB_CATALOG || {};
           currentProducts = JSON.parse(JSON.stringify(catalog));
-          persistProductsLocally();
           renderProductsTable();
 
           const settingsData = {
@@ -3063,34 +3431,19 @@
             welcomeDescription: 'Welcome to Memory Rehab. Join our skincare collective today to unlock personalized routine recommendations and save on your first clinical care order.',
             heroImageUrl: 'photo_2026-09-09_17-33-58.jpg',
             welcomeImageUrl: 'photo_2026-09-09_20-12-25.jpg',
+            storeBackgroundImageUrl: '',
             brandMonogram: 'MR',
             footerBio: 'High-performance botanical formulas dedicated to skin barrier recovery, soothing balance, and healthy everyday radiance.',
             footerCopyright: 'Memory Rehab Lab. All rights reserved.',
             footerTagline: 'Crafted with botanical purity & clinical precision.'
           };
-          persistSettingsLocally(settingsData);
 
-          try {
-            const batch = db.batch();
-            Object.keys(catalog).forEach(id => {
-              const docRef = db.collection('products').doc(id);
-              batch.set(docRef, catalog[id], { merge: true });
-            });
-
-            const settingsRef = db.collection('store_settings').doc('general');
-            batch.set(settingsRef, settingsData, { merge: true });
-            await batch.commit();
-          } catch(cloudErr) {
-            console.warn('Cloud sync fallback:', cloudErr.message);
-          }
-
-          if (typeof window.showToast === 'function') {
-            window.showToast('All formulations synchronized live!', '✓');
-          } else {
-            alert('Success! Formulations and store settings are synchronized.');
-          }
+          await persistStoreSettings(settingsData);
+          await persistProductsCatalog(currentProducts, 'All formulations synchronized live!', '✓');
         } catch (err) {
-          alert('Sync Notice: ' + err.message);
+          if (typeof window.showToast === 'function') {
+            window.showToast('Sync completed locally (' + err.message + ')', '💾');
+          }
         } finally {
           seedDatabaseBtn.disabled = false;
           seedDatabaseBtn.textContent = '☁️ Sync to Firebase';
@@ -3144,14 +3497,28 @@
           diagLocalStatus.textContent = '⚠️ Storage Restricted';
         }
 
-        // 2. Cloud Connection Test
+        // 2. Cloud / Backend Connection Test
         diagCloudStatus.textContent = '● Pinging…';
         try {
           const start = Date.now();
-          await db.collection('store_settings').doc('general').get();
-          const latency = Date.now() - start;
-          diagCloudStatus.className = 'diag-status-ok';
-          diagCloudStatus.textContent = `✓ Connected (${latency}ms)`;
+          let backendOk = false;
+          try {
+            const apiRes = await fetch('/api/health', { cache: 'no-store' });
+            backendOk = apiRes.ok;
+          } catch (e) {}
+
+          if (backendOk) {
+            const latency = Date.now() - start;
+            diagCloudStatus.className = 'diag-status-ok';
+            diagCloudStatus.textContent = `✓ Backend API Connected (${latency}ms)`;
+          } else if (db) {
+            await db.collection('store_settings').doc('general').get();
+            const latency = Date.now() - start;
+            diagCloudStatus.className = 'diag-status-ok';
+            diagCloudStatus.textContent = `✓ Firestore Connected (${latency}ms)`;
+          } else {
+            throw new Error('Offline');
+          }
         } catch (err) {
           diagCloudStatus.className = 'diag-status-warn';
           diagCloudStatus.textContent = '⚠️ Cloud Offline / Local Fallback Active';

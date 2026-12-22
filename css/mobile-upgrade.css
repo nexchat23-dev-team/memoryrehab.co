@@ -770,7 +770,7 @@ html {
   .pdp-metric-glass-card, .pdp-active-glass-card, .ritual-step-box, .pdp-inci-glass-box,
   .reviews-summary-row, .review-auth-gate, .review-write-form, .firebase-review-card,
   .wishlist-card {
-    background: rgba(255, 255, 255, 0.96) !important;
+    background: var(--glass-card-hover, rgba(255, 255, 255, 0.96)) !important;
   }
   [data-theme="dark"] .glass-card, [data-theme="dark"] .product-card,
   [data-theme="dark"] .school-glass-card, [data-theme="dark"] .ritual-video-card,
@@ -792,7 +792,7 @@ html {
   .dark-mode .reviews-summary-row, .dark-mode .review-auth-gate,
   .dark-mode .review-write-form, .dark-mode .firebase-review-card,
   .dark-mode .wishlist-card {
-    background: rgba(18, 23, 36, 0.96) !important;
+    background: var(--glass-card-hover, rgba(18, 23, 36, 0.96)) !important;
   }
   .product-card, .hero-glass-card, .bundle-step-card, .ritual-card {
     transform-style: flat !important;

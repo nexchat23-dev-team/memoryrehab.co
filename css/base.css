@@ -190,3 +190,96 @@ input {
   100% { transform: translate3d(-16px, 28px, 0); }
 }
 
+/* ==========================================================================
+   CUSTOM STOREFRONT PAGE BACKGROUND IMAGE LAYER (GPU-composited, mobile-safe)
+   ========================================================================== */
+
+.mr-bg-image-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.mr-bg-image-layer.is-active {
+  opacity: 1;
+}
+
+.mr-bg-image-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.48) 100%
+  );
+  pointer-events: none;
+}
+
+[data-theme="dark"] .mr-bg-image-layer::after,
+.dark-mode .mr-bg-image-layer::after {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 10, 18, 0.56) 0%,
+    rgba(8, 10, 18, 0.42) 50%,
+    rgba(8, 10, 18, 0.64) 100%
+  );
+}
+
+/* Keep page content stacked cleanly above the background image & orbs */
+body > header,
+body > main,
+body > footer,
+body > .bubble-marquee-bar {
+  position: relative;
+  z-index: 1;
+}
+
+/* ==========================================================================
+   LOW-END DEVICE 60FPS OPTIMIZATIONS
+   ========================================================================== */
+
+body.low-end-device .ambient-orb {
+  filter: none !important;
+  animation: none !important;
+  will-change: auto !important;
+  opacity: 0.35 !important;
+}
+
+body.low-end-device .glass-card,
+body.low-end-device .product-card,
+body.low-end-device .school-glass-card,
+body.low-end-device .ritual-video-card,
+body.low-end-device .bundle-glass-panel,
+body.low-end-device .site-header,
+body.low-end-device .header-inner,
+body.low-end-device .hero-glass-card,
+body.low-end-device .mobile-bottom-nav,
+body.low-end-device .pdp-buy-box,
+body.low-end-device .wishlist-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--glass-card-hover, rgba(255, 255, 255, 0.94)) !important;
+}
+
+body.low-end-device .product-card,
+body.low-end-device .hero-glass-card,
+body.low-end-device .bundle-step-card,
+body.low-end-device .ritual-card {
+  transform-style: flat !important;
+  will-change: auto !important;
+}
+
+body.low-end-device .product-card:hover {
+  transform: none !important;
+}
+

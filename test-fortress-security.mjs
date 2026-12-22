@@ -753,12 +753,229 @@ assert.strictEqual("adminAuth" in (checkSettingsRes.body || {}), false);
 
 console.log(" [PASS] Admin password rotation, scrypt hashing, login cutover, and zero hash leakage verified");
 
+// ================================================================
+// [TEST 28] BULK PRODUCTS PUT, THEME/ASSET SETTINGS, REDACTION & VERCEL BLOB FALLBACK
+// ================================================================
+console.log("\n[TEST 28] Testing Bulk Products PUT, Theme/Asset Config, Redaction & Blob Fallback...");
+
+const t28Ip = { "x-forwarded-for": "198.51.100.28" };
+
+// 28a. Login with current rotated password to obtain admin session token
+const { req: t28LoginReq, res: t28LoginRes } = createMockReqRes({
+  url: "/api/admin/login",
+  method: "POST",
+  headers: t28Ip,
+  body: { passkey: "RotatedStrongPass#2026" }
+});
+await serverHandler(t28LoginReq, t28LoginRes);
+assert.strictEqual(t28LoginRes.statusCode, 200);
+const t28Token = t28LoginRes.body?.token;
+assert.ok(t28Token && t28Token.startsWith("mr_adm."));
+
+// 28b. Unauthenticated PUT /api/products must be rejected with 401
+const { req: unauthBulkReq, res: unauthBulkRes } = createMockReqRes({
+  url: "/api/products",
+  method: "PUT",
+  headers: t28Ip,
+  body: [{ id: "1", name: "Tampered Cream", price: 1 }]
+});
+await serverHandler(unauthBulkReq, unauthBulkRes);
+assert.strictEqual(unauthBulkRes.statusCode, 401);
+assert.strictEqual(unauthBulkRes.body?.error, "ADMIN_AUTHORIZATION_REQUIRED");
+
+// 28c. Unauthenticated PUT /api/settings must be rejected with 401
+const { req: unauthThemeReq, res: unauthThemeRes } = createMockReqRes({
+  url: "/api/settings",
+  method: "PUT",
+  headers: t28Ip,
+  body: { darkTheme: "hacked", defaultThemeMode: "dark" }
+});
+await serverHandler(unauthThemeReq, unauthThemeRes);
+assert.strictEqual(unauthThemeRes.statusCode, 401);
+assert.strictEqual(unauthThemeRes.body?.error, "ADMIN_AUTHORIZATION_REQUIRED");
+
+// 28d. Authenticated bulk PUT /api/products with map payload
+const { req: bulkMapReq, res: bulkMapRes } = createMockReqRes({
+  url: "/api/products",
+  method: "PUT",
+  headers: { ...t28Ip, "x-admin-key": t28Token },
+  body: {
+    "1": { id: "1", name: "Faerie Dew™ Barrier Cream Pro", price: 44500, inStock: true },
+    "2": { id: "2", name: "For The Love Of Sun™ C+E Serum", price: 49500, inStock: false }
+  }
+});
+await serverHandler(bulkMapReq, bulkMapRes);
+assert.strictEqual(bulkMapRes.statusCode, 200);
+assert.strictEqual(bulkMapRes.body?.ok, true);
+assert.strictEqual(bulkMapRes.body?.count, 2);
+
+const { req: getProdsReq, res: getProdsRes } = createMockReqRes({
+  url: "/api/products",
+  method: "GET",
+  headers: t28Ip
+});
+await serverHandler(getProdsReq, getProdsRes);
+assert.strictEqual(getProdsRes.statusCode, 200);
+assert.strictEqual(getProdsRes.body.length, 2);
+assert.strictEqual(getProdsRes.body[0].price, 44500);
+assert.strictEqual(getProdsRes.body[1].inStock, false);
+
+// 28e. Authenticated bulk PUT /api/products with array payload
+const { req: bulkArrReq, res: bulkArrRes } = createMockReqRes({
+  url: "/api/products",
+  method: "PUT",
+  headers: { ...t28Ip, "x-admin-key": t28Token },
+  body: [
+    { id: "1", name: "Faerie Dew™ Barrier Face Cream", price: 42000, inStock: true },
+    { id: "2", name: "For The Love Of Sun™ Vitamin C Serum", price: 48000, inStock: true },
+    { id: "3", name: "Exile™ Acne Fix Treatment Cream", price: 39000, inStock: true }
+  ]
+});
+await serverHandler(bulkArrReq, bulkArrRes);
+assert.strictEqual(bulkArrRes.statusCode, 200);
+assert.strictEqual(bulkArrRes.body?.count, 3);
+
+// 28f. Authenticated PUT /api/settings with background/hero/theme settings
+const { req: saveThemeReq, res: saveThemeRes } = createMockReqRes({
+  url: "/api/settings",
+  method: "PUT",
+  headers: { ...t28Ip, "x-admin-key": t28Token },
+  body: {
+    storeBackgroundImageUrl: "https://blob.memoryrehab.co/bg/silk-botanical.jpg",
+    heroImageUrl: "https://blob.memoryrehab.co/hero/barrier-hero.jpg",
+    darkTheme: "midnight-sapphire",
+    defaultThemeMode: "dark",
+    themeAccentColor: "#bbf7d0",
+    autoThemeEnabled: true,
+    autoThemeInterval: 45,
+    autoThemeMode: "pastel",
+    autoThemeSmooth: true
+  }
+});
+await serverHandler(saveThemeReq, saveThemeRes);
+assert.strictEqual(saveThemeRes.statusCode, 200);
+assert.strictEqual(saveThemeRes.body?.storeBackgroundImageUrl, "https://blob.memoryrehab.co/bg/silk-botanical.jpg");
+assert.strictEqual(saveThemeRes.body?.heroImageUrl, "https://blob.memoryrehab.co/hero/barrier-hero.jpg");
+assert.strictEqual(saveThemeRes.body?.darkTheme, "midnight-sapphire");
+assert.strictEqual(saveThemeRes.body?.defaultThemeMode, "dark");
+
+// 28g. /api/config & public /api/settings must expose public theme/asset keys and NEVER leak secrets
+const { req: cfgReq, res: cfgRes } = createMockReqRes({
+  url: "/api/config",
+  method: "GET",
+  headers: t28Ip
+});
+await serverHandler(cfgReq, cfgRes);
+assert.strictEqual(cfgRes.statusCode, 200);
+assert.strictEqual(cfgRes.body?.storeBackgroundImageUrl, "https://blob.memoryrehab.co/bg/silk-botanical.jpg");
+assert.strictEqual(cfgRes.body?.heroImageUrl, "https://blob.memoryrehab.co/hero/barrier-hero.jpg");
+assert.strictEqual(cfgRes.body?.darkTheme, "midnight-sapphire");
+assert.strictEqual(cfgRes.body?.defaultThemeMode, "dark");
+assert.strictEqual("welcomeImageUrl" in (cfgRes.body || {}), true);
+assert.strictEqual("maintenanceBypassKey" in (cfgRes.body || {}), false, "/api/config must never leak maintenanceBypassKey");
+assert.strictEqual("adminAuth" in (cfgRes.body || {}), false, "/api/config must never leak adminAuth");
+assert.strictEqual("passkeyHash" in (cfgRes.body || {}), false, "/api/config must never leak passkeyHash");
+
+const { req: pub28Req, res: pub28Res } = createMockReqRes({
+  url: "/api/settings",
+  method: "GET",
+  headers: t28Ip
+});
+await serverHandler(pub28Req, pub28Res);
+assert.strictEqual(pub28Res.statusCode, 200);
+assert.strictEqual(pub28Res.body?.storeBackgroundImageUrl, "https://blob.memoryrehab.co/bg/silk-botanical.jpg");
+assert.strictEqual(pub28Res.body?.defaultThemeMode, "dark");
+assert.strictEqual("maintenanceBypassKey" in (pub28Res.body || {}), false, "Public /api/settings must never leak maintenanceBypassKey");
+assert.strictEqual("adminAuth" in (pub28Res.body || {}), false, "Public /api/settings must never leak adminAuth");
+
+// 28h. Mocked Vercel Blob cloud JSON persistence & cold-start fallback + SSRF check
+let mockedBlobJson = null;
+let mockedPutMeta = null;
+let mockedListUrl = "https://store123.public.blob.vercel-storage.com/system/public-store.json";
+let fetchCallCount = 0;
+
+serverHandler._resetStoreCacheForTest();
+serverHandler._setBlobClientForTest({
+  put: async (pathname, bodyStr, opts) => {
+    mockedPutMeta = { pathname, opts };
+    mockedBlobJson = bodyStr;
+    return { url: mockedListUrl };
+  },
+  list: async ({ prefix }) => ({
+    blobs: mockedBlobJson ? [{ pathname: prefix, url: mockedListUrl }] : []
+  }),
+  fetch: async (targetUrl) => {
+    fetchCallCount++;
+    assert.strictEqual(targetUrl, mockedListUrl);
+    return { ok: true, json: async () => JSON.parse(mockedBlobJson) };
+  }
+});
+
+const prevVercel = process.env.VERCEL;
+try {
+  process.env.VERCEL = "1";
+  const { req: blobPutReq, res: blobPutRes } = createMockReqRes({
+    url: "/api/settings",
+    method: "PUT",
+    headers: { ...t28Ip, "x-admin-key": t28Token },
+    body: {
+      storeBackgroundImageUrl: "https://blob.memoryrehab.co/bg/cloud-sync.jpg",
+      defaultThemeMode: "light",
+      maintenanceBypassKey: "superSecretBypassKey!"
+    }
+  });
+  await serverHandler(blobPutReq, blobPutRes);
+  assert.strictEqual(blobPutRes.statusCode, 200);
+  assert.ok(mockedPutMeta && mockedPutMeta.pathname === "system/public-store.json");
+  assert.strictEqual(mockedPutMeta.opts.access, "public");
+  assert.strictEqual(mockedPutMeta.opts.allowOverwrite, true);
+  assert.strictEqual(mockedPutMeta.opts.contentType, "application/json");
+
+  const parsedBlobSnap = JSON.parse(mockedBlobJson);
+  assert.strictEqual(parsedBlobSnap.settings.storeBackgroundImageUrl, "https://blob.memoryrehab.co/bg/cloud-sync.jpg");
+  assert.strictEqual(parsedBlobSnap.settings.defaultThemeMode, "light");
+  assert.strictEqual("maintenanceBypassKey" in parsedBlobSnap.settings, false, "Public Blob snapshot must NEVER store maintenanceBypassKey");
+  assert.strictEqual("adminAuth" in parsedBlobSnap.settings, false, "Public Blob snapshot must NEVER store adminAuth");
+
+  // Simulate cold start by clearing in-memory cache
+  serverHandler._resetStoreCacheForTest();
+  const { req: coldCfgReq, res: coldCfgRes } = createMockReqRes({
+    url: "/api/config",
+    method: "GET",
+    headers: t28Ip
+  });
+  await serverHandler(coldCfgReq, coldCfgRes);
+  assert.strictEqual(coldCfgRes.statusCode, 200);
+  assert.strictEqual(fetchCallCount, 1, "Cold-start read should fetch from Vercel Blob");
+  assert.strictEqual(coldCfgRes.body?.storeBackgroundImageUrl, "https://blob.memoryrehab.co/bg/cloud-sync.jpg");
+  assert.strictEqual(coldCfgRes.body?.defaultThemeMode, "light");
+
+  // SSRF guard: unsafe Blob URL must never be fetched
+  serverHandler._resetStoreCacheForTest();
+  mockedListUrl = "http://169.254.169.254/latest/meta-data";
+  const { req: ssrfBlobReq, res: ssrfBlobRes } = createMockReqRes({
+    url: "/api/config",
+    method: "GET",
+    headers: t28Ip
+  });
+  await serverHandler(ssrfBlobReq, ssrfBlobRes);
+  assert.strictEqual(ssrfBlobRes.statusCode, 200);
+  assert.strictEqual(fetchCallCount, 1, "Unsafe SSRF URL from Blob list must NOT be fetched");
+} finally {
+  if (prevVercel === undefined) delete process.env.VERCEL;
+  else process.env.VERCEL = prevVercel;
+  serverHandler._setBlobClientForTest(null);
+  serverHandler._resetStoreCacheForTest();
+}
+
+console.log(" [PASS] Bulk PUT /api/products, theme/asset settings, zero secret leakage, and Vercel Blob fallback verified");
+
 // Restore original store-data.json so test runs leave repository clean
 if (storeDataBackup !== null) {
   fs.writeFileSync("data/store-data.json", storeDataBackup, "utf8");
 }
 
 console.log("\n==================================================================");
-console.log("🎉 ALL 27 MEMORY REHAB FORTRESS SECURITY & OS SWARM TESTS PASSED 100%!");
+console.log("🎉 ALL 28 MEMORY REHAB FORTRESS SECURITY & OS SWARM TESTS PASSED 100%!");
 console.log("==================================================================");
 process.exit(0);

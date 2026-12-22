@@ -369,6 +369,56 @@ function applyStorefrontThemeColor(rawHex) {
 window.computeLightThemeTokens = computeLightThemeTokens;
 window.applyStorefrontThemeColor = applyStorefrontThemeColor;
 
+/**
+ * Apply or clear a custom storefront page background image via a GPU-composited fixed layer.
+ * Never uses `background-attachment: fixed` to keep mobile scrolling at 60fps.
+ */
+function applyStorefrontBackgroundImage(imageUrl) {
+  const cleanUrl = (typeof imageUrl === 'string') ? imageUrl.trim() : '';
+  const isClear = !cleanUrl || cleanUrl === 'none' || cleanUrl === 'null';
+
+  try {
+    if (isClear) {
+      localStorage.removeItem('mr_store_bg_image');
+    } else {
+      localStorage.setItem('mr_store_bg_image', cleanUrl);
+    }
+  } catch (e) {}
+
+  // Never inject storefront background layer inside admin dashboard
+  const path = (window.location && window.location.pathname || '').toLowerCase();
+  if (path.includes('admin') || document.querySelector('.admin-shell')) {
+    return;
+  }
+
+  let layer = document.getElementById('mrBgImageLayer');
+  if (isClear) {
+    if (layer) {
+      layer.classList.remove('is-active');
+      layer.style.backgroundImage = '';
+    }
+    if (document.body) {
+      document.body.classList.remove('has-custom-bg-image');
+    }
+    return;
+  }
+
+  if (!document.body) return;
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'mrBgImageLayer';
+    layer.className = 'mr-bg-image-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    document.body.insertBefore(layer, document.body.firstChild);
+  }
+  const safeCssUrl = cleanUrl.replace(/["'()\\]/g, (ch) => encodeURIComponent(ch));
+  layer.style.backgroundImage = `url("${safeCssUrl}")`;
+  layer.classList.add('is-active');
+  document.body.classList.add('has-custom-bg-image');
+}
+
+window.applyStorefrontBackgroundImage = applyStorefrontBackgroundImage;
+
 function applyStorefrontTextSettings(settings = {}) {
   if (!settings || typeof settings !== 'object') return;
 
@@ -437,11 +487,20 @@ function applyStorefrontTextSettings(settings = {}) {
   if (settings.heroImageUrl) {
     const heroImage = document.querySelector('.hero-image-wrap img');
     if (heroImage) heroImage.src = settings.heroImageUrl;
+    const billboardImg = document.querySelector('#heroBillboard .hero-banner-expanded-img');
+    if (billboardImg) billboardImg.src = settings.heroImageUrl;
+    document.querySelectorAll('.hero-picture-fullbleed source').forEach((srcEl) => {
+      srcEl.srcset = settings.heroImageUrl;
+    });
   }
 
   if (settings.welcomeImageUrl) {
     const welcomeImage = document.querySelector('.face-welcome-media img');
     if (welcomeImage) welcomeImage.src = settings.welcomeImageUrl;
+  }
+
+  if (settings.storeBackgroundImageUrl !== undefined) {
+    applyStorefrontBackgroundImage(settings.storeBackgroundImageUrl);
   }
 
   if (settings.promoCode) {
@@ -482,6 +541,8 @@ function applyStorefrontTextSettings(settings = {}) {
     });
   }
 }
+
+window.applyStorefrontTextSettings = applyStorefrontTextSettings;
 
 // All supported dark mode palettes (name → CSS variable overrides)
 const DARK_PALETTES = {
@@ -727,11 +788,14 @@ function _injectDarkPalette(p) {
   const btnPrimaryText = pLum > 0.34 ? '#0b0d13' : '#ffffff';
   const btnPrimaryBorder = pLum > 0.34 ? 'rgba(255, 255, 255, 0.28)' : 'rgba(255, 255, 255, 0.22)';
 
-  // Remove light-mode-only inline overrides so [data-theme="dark"] text & shadow tokens apply cleanly
+  // Remove light-mode-only inline overrides so html[data-theme="dark"] text & shadow tokens apply cleanly
   [
     '--text-main', '--text-secondary', '--text-muted', '--text-inverse',
     '--badge-bg', '--glass-shine', '--shadow-sm', '--shadow-md', '--shadow-lg', '--shadow-xl'
   ].forEach((prop) => root.style.removeProperty(prop));
+  if (document.body) {
+    document.body.removeAttribute('data-theme');
+  }
 
   const darkCssVars = {
     '--bg-base': p.bgBase,
@@ -1463,10 +1527,31 @@ document.addEventListener('DOMContentLoaded', () => {
   const htmlRoot = document.documentElement;
   const themeToggle = document.getElementById('themeToggle');
   const storedTheme = localStorage.getItem('mr_theme');
+  const hasManualTheme = localStorage.getItem('mr_theme_manual') === 'true';
   const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   const urlTheme = urlParams.get('theme');
 
-  const initialTheme = urlTheme || (storedTheme ? storedTheme : systemPrefersDark ? 'dark' : 'light');
+  let cachedThemeMode = '';
+  try {
+    const rawSettings = localStorage.getItem('mr_store_settings');
+    if (rawSettings) {
+      const parsed = JSON.parse(rawSettings);
+      if (parsed && (parsed.defaultThemeMode === 'light' || parsed.defaultThemeMode === 'dark')) {
+        cachedThemeMode = parsed.defaultThemeMode;
+      }
+      if (parsed && parsed.storeBackgroundImageUrl !== undefined) {
+        applyStorefrontBackgroundImage(parsed.storeBackgroundImageUrl);
+      }
+    }
+    const cachedBg = localStorage.getItem('mr_store_bg_image');
+    if (cachedBg) applyStorefrontBackgroundImage(cachedBg);
+  } catch (e) {}
+
+  const initialTheme = urlTheme ||
+    (hasManualTheme && storedTheme ? storedTheme : '') ||
+    cachedThemeMode ||
+    storedTheme ||
+    (systemPrefersDark ? 'dark' : 'light');
   applyTheme(initialTheme);
 
   function applyTheme(theme) {
@@ -1477,7 +1562,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (theme === 'dark') {
       htmlRoot.setAttribute('data-theme', 'dark');
-      document.body.classList.add('dark-mode');
+      htmlRoot.classList.add('dark-mode');
+      if (document.body) document.body.classList.add('dark-mode');
       if (themeToggle) themeToggle.setAttribute('aria-label', 'Switch to light mode');
       // Apply saved dark palette
       const darkKey = localStorage.getItem('mr_dark_palette') || cachedSettings.darkTheme || 'obsidian-rose';
@@ -1488,7 +1574,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } else {
       htmlRoot.setAttribute('data-theme', 'light');
-      document.body.classList.remove('dark-mode');
+      htmlRoot.classList.remove('dark-mode');
+      if (document.body) document.body.classList.remove('dark-mode');
       if (themeToggle) themeToggle.setAttribute('aria-label', 'Switch to dark mode');
 
       const lightColor = localStorage.getItem('mr_light_accent') || cachedSettings.themeAccentColor;
@@ -1527,6 +1614,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const newTheme = currentTheme === 'light' ? 'dark' : 'light';
       applyTheme(newTheme);
       localStorage.setItem('mr_theme', newTheme);
+      localStorage.setItem('mr_theme_manual', 'true');
       const darkKey = localStorage.getItem('mr_dark_palette') || 'obsidian-rose';
       const darkLabel = (DARK_PALETTES[darkKey] || {}).label || 'Dark Mode';
       showToast(
@@ -2795,7 +2883,146 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  // --- 11. REAL-TIME CLOUD STORE SYNC (Firebase Firestore) ---
+  // --- 11. REAL-TIME CLOUD STORE SYNC (Backend API + Firebase Firestore) ---
+  function applySyncedStoreSettings(settings) {
+    if (!settings || typeof settings !== 'object') return;
+    applyStorefrontTextSettings(settings);
+    if (settings.announcement) {
+      const marqueeTracks = document.querySelectorAll('.marquee-track');
+      marqueeTracks.forEach((track) => {
+        const items = track.querySelectorAll('.marquee-item');
+        if (items.length > 0) {
+          items[0].innerHTML = `<span class="badge-dot"></span> ${settings.announcement}`;
+        }
+      });
+    }
+    if (settings.promoCode) {
+      document.querySelectorAll('.face-welcome-code').forEach((el) => {
+        el.textContent = settings.promoCode;
+      });
+    }
+    if (settings.storeBackgroundImageUrl !== undefined) {
+      applyStorefrontBackgroundImage(settings.storeBackgroundImageUrl);
+    }
+    // Respect admin defaultThemeMode ('light' | 'dark') when user has not manually toggled
+    const hasManualOverride = localStorage.getItem('mr_theme_manual') === 'true';
+    if (!hasManualOverride && (settings.defaultThemeMode === 'light' || settings.defaultThemeMode === 'dark')) {
+      applyTheme(settings.defaultThemeMode);
+      try { localStorage.setItem('mr_theme', settings.defaultThemeMode); } catch (e) {}
+    }
+    // ── Apply light mode accent & background colour ──
+    if (settings.themeAccentColor) {
+      applyStorefrontThemeColor(settings.themeAccentColor);
+    }
+    // ── Apply dark mode palette ──
+    if (settings.darkTheme) {
+      applyDarkThemePalette(settings.darkTheme);
+    }
+    // Persist synced settings into mr_store_settings for zero-FOUC reloads
+    try {
+      const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
+      const merged = Object.assign({}, existing, settings);
+      localStorage.setItem('mr_store_settings', JSON.stringify(merged));
+    } catch (e) {}
+    // ── Sync Auto-Theme Scheduler Settings ──
+    if (settings.autoThemeEnabled !== undefined) {
+      initAutoThemeScheduler({
+        enabled: !!settings.autoThemeEnabled,
+        interval: settings.autoThemeInterval || 30,
+        mode: settings.autoThemeMode || 'adaptive',
+        smooth: settings.autoThemeSmooth !== false
+      });
+    }
+    // ── Sync Maintenance Mode ──
+    if (typeof initMaintenanceMode === 'function') {
+      initMaintenanceMode(settings);
+    }
+    // ── Sync Free Shipping Threshold live ──
+    if (settings.freeShippingThreshold && !isNaN(settings.freeShippingThreshold) && Number(settings.freeShippingThreshold) > 0) {
+      if (typeof updateShippingProgress === 'function') {
+        const cartSubtotal = cart ? cart.reduce((s, it) => s + Number(it.price) * it.quantity, 0) : 0;
+        updateShippingProgress(cartSubtotal);
+      }
+    }
+  }
+
+  function applySyncedProductsMap(productsInput) {
+    if (!productsInput) return;
+    const entries = Array.isArray(productsInput)
+      ? productsInput.map((p) => [String(p.id), p])
+      : Object.keys(productsInput).map((id) => [String(id), productsInput[id]]);
+
+    entries.forEach(([id, liveData]) => {
+      if (!liveData || !id) return;
+      if (MEMORY_REHAB_CATALOG[id]) {
+        Object.assign(MEMORY_REHAB_CATALOG[id], liveData);
+      } else {
+        MEMORY_REHAB_CATALOG[id] = Object.assign({ id }, liveData);
+      }
+      const card = document.querySelector(`.product-card[data-id="${id}"]`);
+      if (card) {
+        if (liveData.price !== undefined) {
+          const curPriceEl = card.querySelector('.current-price');
+          if (curPriceEl) curPriceEl.textContent = formatCurrency(liveData.price);
+        }
+        if (liveData.originalPrice !== undefined) {
+          const origPriceEl = card.querySelector('.original-price');
+          if (origPriceEl) origPriceEl.textContent = formatCurrency(liveData.originalPrice);
+        }
+        if (liveData.name) {
+          const titleEl = card.querySelector('.card-title');
+          if (titleEl) titleEl.textContent = liveData.name;
+        }
+      }
+    });
+  }
+
+  function _parseTimestampMs(val) {
+    if (!val) return 0;
+    if (typeof val === 'number') return val;
+    if (typeof val === 'string') {
+      const parsed = Date.parse(val);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+    if (typeof val === 'object' && typeof val.toMillis === 'function') {
+      return val.toMillis();
+    }
+    if (typeof val === 'object' && typeof val.seconds === 'number') {
+      return val.seconds * 1000;
+    }
+    return 0;
+  }
+
+  let _latestBackendSettingsMs = 0;
+
+  function initBackendApiSync() {
+    if (typeof fetch !== 'function') return;
+    fetch('/api/settings', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const settings = data && (data.settings || data);
+        if (settings && typeof settings === 'object' && !Array.isArray(settings)) {
+          _latestBackendSettingsMs = Math.max(_latestBackendSettingsMs, _parseTimestampMs(settings.updatedAt) || Date.now());
+          applySyncedStoreSettings(settings);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/products', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const prods = data && (data.products || data);
+        if (prods && typeof prods === 'object') {
+          applySyncedProductsMap(prods);
+          try {
+            localStorage.setItem('mr_custom_products', JSON.stringify(MEMORY_REHAB_CATALOG));
+          } catch (e) {}
+          if (typeof hydrateStorefrontCatalog === 'function') hydrateStorefrontCatalog();
+        }
+      })
+      .catch(() => {});
+  }
+
   function initLiveCloudSync() {
     const firebaseConfig = {
       apiKey: "AIzaSyDC4eeTzJlyoRjgDM6HCDsuI7OPH-r_hx0",
@@ -2834,99 +3061,24 @@ document.addEventListener('DOMContentLoaded', () => {
       // Listen to store announcements & promos + theme colours
       db.collection('store_settings').doc('general').onSnapshot((doc) => {
         if (doc.exists) {
-          const settings = doc.data();
-          applyStorefrontTextSettings(settings);
-          if (settings.announcement) {
-            const marqueeTracks = document.querySelectorAll('.marquee-track');
-            marqueeTracks.forEach((track) => {
-              const items = track.querySelectorAll('.marquee-item');
-              if (items.length > 0) {
-                items[0].innerHTML = `<span class="badge-dot"></span> ${settings.announcement}`;
-              }
-            });
+          const fsData = doc.data() || {};
+          const fsMs = _parseTimestampMs(fsData.updatedAt);
+          // Ignore stale Firestore snapshot if backend API settings are newer
+          if (_latestBackendSettingsMs > 0 && (!fsMs || fsMs < _latestBackendSettingsMs)) {
+            return;
           }
-          if (settings.promoCode) {
-            document.querySelectorAll('.face-welcome-code').forEach((el) => {
-              el.textContent = settings.promoCode;
-            });
-          }
-          // ── Apply light mode accent & background colour ──
-          if (settings.themeAccentColor) {
-            applyStorefrontThemeColor(settings.themeAccentColor);
-          }
-          // ── Apply dark mode palette ──
-          if (settings.darkTheme) {
-            applyDarkThemePalette(settings.darkTheme);
-          }
-          // Persist theme keys into cached mr_store_settings for zero-FOUC reloads
-          try {
-            const cachedThemeSettings = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-            if (settings.themeAccentColor) cachedThemeSettings.themeAccentColor = settings.themeAccentColor;
-            if (settings.darkTheme) cachedThemeSettings.darkTheme = settings.darkTheme;
-            localStorage.setItem('mr_store_settings', JSON.stringify(cachedThemeSettings));
-          } catch (e) {}
-          // ── Sync Auto-Theme Scheduler Settings ──
-          if (settings.autoThemeEnabled !== undefined) {
-            initAutoThemeScheduler({
-              enabled: !!settings.autoThemeEnabled,
-              interval: settings.autoThemeInterval || 30,
-              mode: settings.autoThemeMode || 'adaptive',
-              smooth: settings.autoThemeSmooth !== false
-            });
-          }
-          // ── Sync Maintenance Mode ──
-          if (typeof initMaintenanceMode === 'function') {
-            initMaintenanceMode(settings);
-          }
-          // ── Sync Free Shipping Threshold live from Firestore ──
-          if (settings.freeShippingThreshold && !isNaN(settings.freeShippingThreshold) && Number(settings.freeShippingThreshold) > 0) {
-            try {
-              const existing = JSON.parse(localStorage.getItem('mr_store_settings') || '{}');
-              existing.freeShippingThreshold = Number(settings.freeShippingThreshold);
-              localStorage.setItem('mr_store_settings', JSON.stringify(existing));
-              // Refresh shipping progress bar if cart is open
-              if (typeof updateShippingProgress === 'function') {
-                const cartSubtotal = cart ? cart.reduce((s, it) => s + Number(it.price) * it.quantity, 0) : 0;
-                updateShippingProgress(cartSubtotal);
-              }
-            } catch(e) {}
-          }
+          applySyncedStoreSettings(fsData);
         }
       }, (err) => console.warn('Store settings sync:', err.message));
 
       // Listen to live product price & title changes
       db.collection('products').onSnapshot((snapshot) => {
         if (snapshot.empty) return;
-
+        const map = {};
         snapshot.forEach((doc) => {
-          const id = doc.id;
-          const liveData = doc.data();
-
-          // Update in-memory catalog
-          if (MEMORY_REHAB_CATALOG[id]) {
-            if (liveData.price !== undefined) MEMORY_REHAB_CATALOG[id].price = parseFloat(liveData.price);
-            if (liveData.originalPrice !== undefined) MEMORY_REHAB_CATALOG[id].originalPrice = parseFloat(liveData.originalPrice);
-            if (liveData.name) MEMORY_REHAB_CATALOG[id].name = liveData.name;
-            if (liveData.badge) MEMORY_REHAB_CATALOG[id].badge = liveData.badge;
-          }
-
-          // Update storefront cards on index.html
-          const card = document.querySelector(`.product-card[data-id="${id}"]`);
-          if (card) {
-            if (liveData.price !== undefined) {
-              const curPriceEl = card.querySelector('.current-price');
-              if (curPriceEl) curPriceEl.textContent = formatCurrency(liveData.price);
-            }
-            if (liveData.originalPrice !== undefined) {
-              const origPriceEl = card.querySelector('.original-price');
-              if (origPriceEl) origPriceEl.textContent = formatCurrency(liveData.originalPrice);
-            }
-            if (liveData.name) {
-              const titleEl = card.querySelector('.card-title');
-              if (titleEl) titleEl.textContent = liveData.name;
-            }
-          }
+          map[doc.id] = doc.data();
         });
+        applySyncedProductsMap(map);
       }, (err) => console.warn('Product live sync:', err.message));
     } catch (err) {
       console.warn('Live Cloud Sync setup:', err.message);
@@ -2941,7 +3093,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   } catch(e) {}
 
-  // Defer live cloud sync until after initial paint/idle to avoid blocking main thread on page load
+  // Fetch backend API settings & products immediately on startup (no 1.5-3s delay)
+  initBackendApiSync();
+
+  // Defer Firestore live listeners until after initial paint/idle to avoid blocking main thread
   if ('requestIdleCallback' in window) {
     requestIdleCallback(() => initLiveCloudSync(), { timeout: 3000 });
   } else {
@@ -2960,6 +3115,16 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       document.body.classList.remove('platform-android');
     }
+    const lowCores = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4;
+    const lowMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4;
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (lowCores || lowMem || reducedMotion) {
+      document.body.classList.add('low-end-device');
+    } else {
+      document.body.classList.remove('low-end-device');
+    }
+    const cachedBg = localStorage.getItem('mr_store_bg_image');
+    if (cachedBg) applyStorefrontBackgroundImage(cachedBg);
   } catch (e) { /* ignore */ }
 
   // Initialize Storefront Dynamic Catalog Hydration
@@ -3309,10 +3474,17 @@ window.addEventListener('storage', (e) => {
     if (e.key === 'mr_store_settings' && e.newValue) {
       try {
         const s = JSON.parse(e.newValue);
+        if (s.defaultThemeMode === 'light' || s.defaultThemeMode === 'dark') {
+          if (typeof window.applyThemeGlobal === 'function') window.applyThemeGlobal(s.defaultThemeMode);
+        }
         if (s.themeAccentColor) applyStorefrontThemeColor(s.themeAccentColor);
         if (s.darkTheme) applyDarkThemePalette(s.darkTheme);
+        if (s.storeBackgroundImageUrl !== undefined) applyStorefrontBackgroundImage(s.storeBackgroundImageUrl);
       } catch (err) {}
     }
+  }
+  if (e.key === 'mr_store_bg_image') {
+    applyStorefrontBackgroundImage(e.newValue || '');
   }
   if (e.key === 'mr_light_accent' && e.newValue) {
     applyStorefrontThemeColor(e.newValue);

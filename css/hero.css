@@ -295,7 +295,7 @@
 @media (min-width: 900px) {
   .hero-banner-expanded {
     aspect-ratio: 1920 / 960;
-    max-height: 85vh;
+    max-height: clamp(320px, 58vh, 560px);
   }
   .hero-banner-expanded-img {
     object-position: center center;
@@ -312,6 +312,7 @@
 @media (max-width: 899px) {
   .hero-banner-expanded {
     aspect-ratio: 3 / 4;
+    max-height: 54vh;
     border-radius: 0 0 32px 32px;
   }
   .hero-floating-step-badge {
