@@ -15,7 +15,7 @@ const PROHIBITED_EXTENSIONS = /\.(html?|php\d?|phtml|exe|bat|cmd|sh|cgi|pl|py|js
 const uploadRateLimits = new Map();
 const MAX_RATE_ENTRIES = 2000;
 
-function checkUploadRate(ip, maxUploads = 30, windowMs = 60000) {
+function checkUploadRate(ip, maxUploads = 80, windowMs = 60000) {
   const now = Date.now();
   if (uploadRateLimits.size > MAX_RATE_ENTRIES) {
     const oldestKey = uploadRateLimits.keys().next().value;
@@ -82,7 +82,7 @@ module.exports = async (req, res) => {
                    req.socket?.remoteAddress ||
                    '127.0.0.1';
 
-  if (!checkUploadRate(clientIp, 30)) {
+  if (!checkUploadRate(clientIp, 80)) {
     return res.status(429).json({ error: 'Rate limit exceeded for uploads. Please wait a minute.' });
   }
 

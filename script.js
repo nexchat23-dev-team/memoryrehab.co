@@ -3165,6 +3165,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Initialize Instant Live Product Search
   initLiveProductSearch();
+
+  // Initialize lightweight storefront active presence & user heartbeat
+  initUserPresenceTracker();
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -3937,6 +3940,135 @@ function initLiveProductSearch() {
       </a>
     `).join('');
   }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  STOREFRONT LIVE PRESENCE & REGISTERED USER SYNC (Low-End Safe)
+// ═══════════════════════════════════════════════════════════════
+function initUserPresenceTracker() {
+  if (typeof window === 'undefined' || !window.location) return;
+  if (window.location.pathname.toLowerCase().includes('admin')) return;
+  if (window.location.protocol === 'file:') return;
+
+  let visitorId = '';
+  try {
+    visitorId = sessionStorage.getItem('mr_visitor_id') || '';
+    if (!visitorId) {
+      visitorId = 'v_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+      sessionStorage.setItem('mr_visitor_id', visitorId);
+    }
+  } catch (e) {
+    visitorId = 'v_' + Date.now().toString(36);
+  }
+
+  function detectDeviceLabel() {
+    const ua = navigator.userAgent || '';
+    if (/Android/i.test(ua)) return 'Android';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
+    if (/Mobile/i.test(ua)) return 'Mobile';
+    return 'Desktop';
+  }
+
+  function getActiveUserSummary() {
+    let localUser = null;
+    try {
+      const raw = localStorage.getItem('mr_current_user');
+      if (raw) localUser = JSON.parse(raw);
+    } catch (e) {}
+    const fbUser = (window.firebase && typeof firebase.auth === 'function')
+      ? firebase.auth().currentUser
+      : null;
+    const email = String((fbUser && fbUser.email) || (localUser && localUser.email) || '').trim().toLowerCase();
+    const name = String((fbUser && fbUser.displayName) || (localUser && localUser.name) || (email ? email.split('@')[0] : 'Store Visitor')).trim();
+    return {
+      uid: String((fbUser && fbUser.uid) || (localUser && localUser.uid) || ''),
+      email,
+      name,
+      skinType: String((localUser && localUser.skinType) || ''),
+      isRegistered: Boolean(email)
+    };
+  }
+
+  function sendHeartbeat(isOnline = true, useBeacon = false) {
+    const userInfo = getActiveUserSummary();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const currentPage = (window.location.pathname || '/').slice(0, 120);
+    const device = detectDeviceLabel();
+    const payload = {
+      visitorId,
+      uid: userInfo.uid,
+      name: userInfo.name,
+      email: userInfo.email,
+      skinType: userInfo.skinType,
+      isRegistered: userInfo.isRegistered,
+      isOnline,
+      currentPage,
+      device,
+      lastActiveMs: nowMs,
+      updatedAt: nowIso
+    };
+
+    if (useBeacon && typeof navigator.sendBeacon === 'function') {
+      try {
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        navigator.sendBeacon('/api/presence/heartbeat', blob);
+      } catch (e) {}
+      return;
+    }
+
+    if (typeof fetch === 'function') {
+      fetch('/api/presence/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    }
+
+    if (window.firebase && typeof firebase.firestore === 'function') {
+      try {
+        const db = firebase.firestore();
+        db.collection('active_presence').doc(visitorId).set(payload, { merge: true }).catch(() => {});
+        const fbUser = typeof firebase.auth === 'function' ? firebase.auth().currentUser : null;
+        if (fbUser && fbUser.uid) {
+          db.collection('users').doc(fbUser.uid).set({
+            uid: fbUser.uid,
+            name: userInfo.name,
+            email: userInfo.email,
+            skinType: userInfo.skinType || 'Custom Routine Profile',
+            isOnline,
+            currentPage,
+            lastActiveMs: nowMs,
+            lastSeenAt: nowIso,
+            updatedAt: nowIso
+          }, { merge: true }).catch(() => {});
+        }
+      } catch (e) {}
+    }
+  }
+
+  setTimeout(() => {
+    if (document.visibilityState !== 'hidden') {
+      sendHeartbeat(true, false);
+    }
+  }, 1200);
+
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      sendHeartbeat(true, false);
+    }
+  }, 45000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      sendHeartbeat(true, false);
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    sendHeartbeat(false, true);
+  });
 }
 
 

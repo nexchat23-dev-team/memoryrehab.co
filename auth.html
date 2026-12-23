@@ -376,11 +376,12 @@
     <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
     <script src="products-config.js"></script>
-    <script src="script.js"></script>
+    <script src="script.js?v=20261223"></script>
 
     <!-- Firebase SDK (v9 compat) -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 
     <script>
       // Initialize Firebase with your project config
@@ -397,6 +398,101 @@
         firebase.initializeApp(firebaseConfig);
       }
       const auth = firebase.auth();
+      const db = typeof firebase.firestore === 'function' ? firebase.firestore() : null;
+      if (db) {
+        try { db.settings({ experimentalForceLongPolling: true, merge: true }); } catch (e) {}
+      }
+
+      async function syncUserRegistrationAndPresence(userData = {}) {
+        const email = String(userData.email || '').trim().toLowerCase();
+        if (!email) return;
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        const device = /Android/i.test(navigator.userAgent || '')
+          ? 'Android'
+          : (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') ? 'iOS' : 'Desktop');
+        let visitorId = '';
+        try {
+          visitorId = sessionStorage.getItem('mr_visitor_id') || '';
+          if (!visitorId) {
+            visitorId = 'v_' + Math.random().toString(36).slice(2, 10) + '_' + nowMs.toString(36);
+            sessionStorage.setItem('mr_visitor_id', visitorId);
+          }
+        } catch (e) {
+          visitorId = 'v_' + nowMs.toString(36);
+        }
+
+        const profilePayload = {
+          uid: String(userData.uid || ''),
+          name: String(userData.name || email.split('@')[0] || 'Memory Rehab User').slice(0, 100),
+          email,
+          skinType: String(userData.skinType || 'Custom Routine Profile').slice(0, 100),
+          photo: String(userData.photo || '').slice(0, 1500),
+          provider: String(userData.provider || 'email').slice(0, 40),
+          isOnline: true,
+          currentPage: '/auth.html',
+          lastActiveMs: nowMs,
+          lastSeenAt: nowIso,
+          lastLoginAt: nowIso,
+          updatedAt: nowIso
+        };
+
+        const tasks = [];
+        try {
+          tasks.push(fetch('/api/users/register-sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify({ ...profilePayload, device })
+          }).catch(() => {}));
+        } catch (e) {}
+
+        if (db) {
+          try {
+            const fbUser = auth?.currentUser;
+            if (fbUser && fbUser.uid) {
+              const fsProfile = {
+                uid: fbUser.uid,
+                name: profilePayload.name,
+                email: profilePayload.email,
+                skinType: profilePayload.skinType,
+                photo: profilePayload.photo,
+                provider: profilePayload.provider,
+                isOnline: true,
+                currentPage: '/auth.html',
+                lastActiveMs: nowMs,
+                lastSeenAt: nowIso,
+                lastLoginAt: nowIso,
+                updatedAt: nowIso
+              };
+              tasks.push(db.collection('users').doc(fbUser.uid).set(fsProfile, { merge: true }).catch(() => {}));
+              if (fbUser.emailVerified || profilePayload.provider === 'google') {
+                tasks.push(db.collection('user_profiles').doc(email).set(fsProfile, { merge: true }).catch(() => {}));
+              }
+            }
+            tasks.push(db.collection('active_presence').doc(visitorId).set({
+              visitorId,
+              uid: String(profilePayload.uid || ''),
+              name: profilePayload.name,
+              email,
+              skinType: profilePayload.skinType,
+              isRegistered: true,
+              isOnline: true,
+              currentPage: '/auth.html',
+              device,
+              lastActiveMs: nowMs,
+              updatedAt: nowIso
+            }, { merge: true }).catch(() => {}));
+          } catch (e) {}
+        }
+
+        if (tasks.length) {
+          await Promise.race([
+            Promise.allSettled(tasks),
+            new Promise((resolve) => setTimeout(resolve, 750))
+          ]);
+        }
+      }
 
       const LOCAL_USERS_KEY = 'mr_local_users';
       function getLocalUsers() {
@@ -506,12 +602,15 @@
           const fbUser = result.user;
 
           const user = {
+            uid: fbUser.uid || '',
             name: fbUser.displayName || fbUser.email.split('@')[0],
             email: fbUser.email,
             photo: fbUser.photoURL || '',
-            skinType: 'Custom Routine Profile'
+            skinType: 'Custom Routine Profile',
+            provider: 'google'
           };
           localStorage.setItem('mr_current_user', JSON.stringify(user));
+          await syncUserRegistrationAndPresence(user);
           if (typeof window.showToast === 'function') {
             window.showToast(`Signed in as ${user.name}`, '✦');
           }
@@ -549,17 +648,21 @@
           const userCredential = await withTimeout(auth.signInWithEmailAndPassword(email, password));
           const fbUser = userCredential.user;
           const user = {
+            uid: fbUser.uid || '',
             name: fbUser.displayName || email.split('@')[0].replace('.', ' ').replace(/\b\w/g, l => l.toUpperCase()),
             email: fbUser.email,
-            skinType: 'Compromised / Sensitive Barrier'
+            skinType: 'Compromised / Sensitive Barrier',
+            provider: 'email'
           };
           localStorage.setItem('mr_current_user', JSON.stringify(user));
+          await syncUserRegistrationAndPresence(user);
           alert(`Welcome back, ${user.name}!`);
           window.location.href = 'index.html';
         } catch (err) {
           console.warn('Firebase auth failed, using local fallback.', err);
           const localResult = handleLocalLogin(email, password);
           if (localResult.ok) {
+            await syncUserRegistrationAndPresence({ ...localResult.user, provider: 'local' });
             alert(`Welcome back, ${localResult.user.name}!`);
             window.location.href = 'index.html';
           } else {
@@ -596,14 +699,22 @@
           if (userCredential.user && userCredential.user.updateProfile) {
             await userCredential.user.updateProfile({ displayName: name });
           }
-          const user = { name, email, skinType };
+          const user = {
+            uid: userCredential?.user?.uid || '',
+            name,
+            email,
+            skinType,
+            provider: 'email'
+          };
           localStorage.setItem('mr_current_user', JSON.stringify(user));
+          await syncUserRegistrationAndPresence(user);
           alert(`Account created! Welcome to Memory Rehab, ${name}. Your 15% discount has been applied!`);
           window.location.href = 'index.html';
         } catch (err) {
           console.warn('Firebase register failed, using local fallback.', err);
           const localResult = createLocalUserAccount({ name, email, password, skinType });
           if (localResult.ok) {
+            await syncUserRegistrationAndPresence({ ...localResult.user, provider: 'local' });
             alert(`Account created! Welcome to Memory Rehab, ${localResult.user.name}. Your 15% discount has been applied!`);
             window.location.href = 'index.html';
           } else {

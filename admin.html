@@ -381,6 +381,78 @@
             </div>
           </div>
 
+          <!-- Registered Users & Active Online Presence Card -->
+          <div class="admin-card" id="adminUsersPresenceCard">
+            <div class="admin-users-header-row">
+              <div>
+                <h2 class="admin-card-title" style="margin-bottom: 4px;">👥 Registered Users &amp; Live Online Activity</h2>
+                <p class="admin-card-desc" style="margin-bottom: 0;">Track customer accounts registered on the storefront and visitors currently active online (3-minute window).</p>
+              </div>
+              <button type="button" id="refreshAdminUsersBtn" class="admin-btn admin-btn-ghost" style="white-space: nowrap;">
+                ↻ Refresh Users
+              </button>
+            </div>
+
+            <div class="admin-users-stats-row">
+              <div class="admin-users-stat-box">
+                <span class="admin-users-stat-value" id="statActiveOnlineCount">0</span>
+                <span class="admin-users-stat-label">🟢 Active Online Now</span>
+              </div>
+              <div class="admin-users-stat-box">
+                <span class="admin-users-stat-value" id="statRegisteredCount">0</span>
+                <span class="admin-users-stat-label">👤 Registered Users</span>
+              </div>
+              <div class="admin-users-stat-box">
+                <span class="admin-users-stat-value" id="statOnlineRegisteredCount">0</span>
+                <span class="admin-users-stat-label">✨ Members Online</span>
+              </div>
+            </div>
+
+            <div class="admin-users-toolbar">
+              <div class="admin-users-filter-pills" role="tablist" aria-label="Filter users directory">
+                <button type="button" class="admin-users-filter-btn active" data-user-filter="all">All Registered</button>
+                <button type="button" class="admin-users-filter-btn" data-user-filter="online">Online Now</button>
+                <button type="button" class="admin-users-filter-btn" data-user-filter="sessions">Live Sessions</button>
+              </div>
+              <input
+                type="search"
+                id="adminUserSearchInput"
+                class="admin-input"
+                placeholder="Search by name, email, skin profile, page…"
+                style="max-width: 280px; font-size: 0.84rem; padding: 8px 12px;"
+              />
+            </div>
+
+            <div class="admin-presence-chip-grid" id="activeOnlineChipsContainer">
+              <span style="font-size: 0.82rem; color: var(--text-muted);">Loading live storefront visitors…</span>
+            </div>
+
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Status</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Skin Profile / Page</th>
+                    <th>Auth / Device</th>
+                    <th>Last Active</th>
+                  </tr>
+                </thead>
+                <tbody id="adminUsersTbody">
+                  <tr>
+                    <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">
+                      Loading registered &amp; active users…
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p id="adminUsersSyncHint" style="margin-top: 10px; font-size: 0.78rem; color: var(--text-muted);">
+              Syncing live presence &amp; registered accounts…
+            </p>
+          </div>
+
           <!-- Admin Security & Password Card -->
           <div class="admin-card" id="adminSecurityCard">
             <h2 class="admin-card-title">🔐 Admin Security &amp; Password</h2>
@@ -1981,6 +2053,7 @@
         persistProductsLocally();
 
         renderProductsTable();
+        loadAdminUsersAndPresence();
       }
 
       // ── Theme colour helpers (1:1 synced with script.js computeLightThemeTokens) ──
@@ -3315,6 +3388,251 @@
         } else {
           showPassChangeStatus('✕ Browser crypto API unavailable to save password.', 'error');
         }
+      });
+
+      // ── Registered Users & Live Online Presence Controller ──
+      let _adminUsersFilter = 'all';
+      let _cachedRegisteredUsers = [];
+      let _cachedActiveSessions = [];
+      let _usersPollTimer = null;
+      let _firestoreUsersUnsub = null;
+      let _firestorePresenceUnsub = null;
+
+      function escapeAdminHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch] || ch));
+      }
+
+      function formatRelativeTime(msOrIso) {
+        const ms = typeof msOrIso === 'number' ? msOrIso : _parseTimestampMs(msOrIso);
+        if (!ms) return '—';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diffSec < 15) return 'Just now';
+        if (diffSec < 60) return `${diffSec}s ago`;
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return `${diffMin}m ago`;
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 24) return `${diffHr}h ago`;
+        return new Date(ms).toLocaleDateString();
+      }
+
+      function renderAdminUsersDirectory() {
+        const onlineWindowMs = 3 * 60 * 1000;
+        const now = Date.now();
+        const searchQ = (document.getElementById('adminUserSearchInput')?.value || '').trim().toLowerCase();
+
+        const onlineSessions = _cachedActiveSessions.filter(s => s && s.isOnline !== false && (now - (s.lastActiveMs || 0)) <= onlineWindowMs);
+        const onlineEmails = new Set(onlineSessions.map(s => String(s.email || '').toLowerCase()).filter(Boolean));
+
+        const normalizedUsers = _cachedRegisteredUsers.map(u => {
+          const email = String(u.email || '').toLowerCase();
+          const lastMs = u.lastActiveMs || _parseTimestampMs(u.lastSeenAt || u.lastLoginAt || u.updatedAt);
+          const isOnline = Boolean(u.isOnline && lastMs && (now - lastMs) <= onlineWindowMs) || (email && onlineEmails.has(email));
+          return { ...u, email, lastMs, isOnline };
+        });
+
+        const statActive = document.getElementById('statActiveOnlineCount');
+        const statReg = document.getElementById('statRegisteredCount');
+        const statOnlineReg = document.getElementById('statOnlineRegisteredCount');
+        if (statActive) statActive.textContent = String(Math.max(onlineSessions.length, normalizedUsers.filter(u => u.isOnline).length));
+        if (statReg) statReg.textContent = String(normalizedUsers.length);
+        if (statOnlineReg) statOnlineReg.textContent = String(normalizedUsers.filter(u => u.isOnline).length);
+
+        const chipsWrap = document.getElementById('activeOnlineChipsContainer');
+        if (chipsWrap) {
+          if (onlineSessions.length === 0) {
+            chipsWrap.innerHTML = '<span style="font-size:0.8rem; color:var(--text-muted);">No active visitors detected in the last 3 minutes.</span>';
+          } else {
+            chipsWrap.innerHTML = onlineSessions.slice(0, 12).map(s => {
+              const label = s.email ? `${escapeAdminHtml(s.name)} (${escapeAdminHtml(s.email)})` : `${escapeAdminHtml(s.name || 'Visitor')} • Guest`;
+              return `<span class="admin-presence-chip" title="Page: ${escapeAdminHtml(s.currentPage || '/')}"><span class="admin-status-dot online"></span><span>${label}</span><span style="color:var(--text-muted);font-size:0.72rem;">${escapeAdminHtml(s.device || 'Web')} · ${escapeAdminHtml(s.currentPage || '/')}</span></span>`;
+            }).join('');
+          }
+        }
+
+        const tbody = document.getElementById('adminUsersTbody');
+        if (!tbody) return;
+
+        let rows = [];
+        if (_adminUsersFilter === 'sessions') {
+          rows = onlineSessions.map(s => ({
+            isOnline: true,
+            name: s.name || 'Store Visitor',
+            email: s.email || 'Guest visitor',
+            detail: s.currentPage || '/',
+            meta: `${s.device || 'Web'} • ${s.isRegistered ? 'Member' : 'Guest'}`,
+            lastMs: s.lastActiveMs || _parseTimestampMs(s.updatedAt)
+          }));
+        } else {
+          const source = _adminUsersFilter === 'online'
+            ? normalizedUsers.filter(u => u.isOnline)
+            : normalizedUsers;
+          rows = source.map(u => ({
+            isOnline: u.isOnline,
+            name: u.name || 'Customer',
+            email: u.email || '—',
+            detail: u.skinType || 'Custom Routine Profile',
+            meta: `${u.provider || 'email'} · ${u.device || 'Web'}`,
+            lastMs: u.lastMs || _parseTimestampMs(u.registeredAt)
+          }));
+        }
+
+        if (searchQ) {
+          rows = rows.filter(r =>
+            String(r.name).toLowerCase().includes(searchQ) ||
+            String(r.email).toLowerCase().includes(searchQ) ||
+            String(r.detail).toLowerCase().includes(searchQ) ||
+            String(r.meta).toLowerCase().includes(searchQ)
+          );
+        }
+
+        if (rows.length === 0) {
+          const emptyMsg = _adminUsersFilter === 'online'
+            ? 'No registered users are currently online.'
+            : (_adminUsersFilter === 'sessions'
+              ? 'No active storefront visitor sessions right now.'
+              : 'No registered user accounts recorded yet. Accounts created via Sign In / Register appear here automatically.');
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">${emptyMsg}</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map(r => `
+          <tr>
+            <td>
+              <span class="admin-status-pill ${r.isOnline ? 'online' : ''}">
+                <span class="admin-status-dot ${r.isOnline ? 'online' : ''}"></span>
+                ${r.isOnline ? 'Online' : 'Offline'}
+              </span>
+            </td>
+            <td style="font-weight:700;">${escapeAdminHtml(r.name)}</td>
+            <td style="font-family:monospace;font-size:0.82rem;">${escapeAdminHtml(r.email)}</td>
+            <td>${escapeAdminHtml(r.detail)}</td>
+            <td style="text-transform:capitalize;">${escapeAdminHtml(r.meta)}</td>
+            <td style="white-space:nowrap;">${escapeAdminHtml(formatRelativeTime(r.lastMs))}</td>
+          </tr>
+        `).join('');
+      }
+
+      async function loadAdminUsersAndPresence() {
+        const hint = document.getElementById('adminUsersSyncHint');
+        const userMap = new Map();
+        const sessionMap = new Map();
+
+        function mergeUser(u) {
+          if (!u || !u.email) return;
+          const em = String(u.email).trim().toLowerCase();
+          const prev = userMap.get(em) || {};
+          const prevMs = prev.lastActiveMs || _parseTimestampMs(prev.lastSeenAt || prev.updatedAt);
+          const nextMs = u.lastActiveMs || _parseTimestampMs(u.lastSeenAt || u.updatedAt);
+          userMap.set(em, nextMs >= prevMs ? { ...prev, ...u, email: em } : { ...u, ...prev, email: em });
+        }
+
+        function mergeSession(s) {
+          if (!s || !s.visitorId) return;
+          const prev = sessionMap.get(s.visitorId) || {};
+          const prevMs = prev.lastActiveMs || 0;
+          const nextMs = s.lastActiveMs || _parseTimestampMs(s.updatedAt);
+          sessionMap.set(s.visitorId, nextMs >= prevMs ? s : prev);
+        }
+
+        // 1. Seed any local browser users if available
+        try {
+          const localUsers = JSON.parse(localStorage.getItem('mr_local_users') || '{}');
+          Object.values(localUsers).forEach(u => {
+            if (u && u.email) mergeUser({ ...u, provider: u.provider || 'local' });
+          });
+          const curUser = JSON.parse(localStorage.getItem('mr_current_user') || 'null');
+          if (curUser && curUser.email) mergeUser(curUser);
+        } catch (e) {}
+
+        // 2. Fetch authoritative backend directory (Passkey or Google Admin token)
+        let backendOk = false;
+        if (sessionStorage.getItem('mr_admin_token')) {
+          try {
+            const res = await fetch('/api/admin/users', {
+              cache: 'no-store',
+              headers: getAdminApiHeaders(false)
+            });
+            if (res.ok) {
+              const payload = await res.json();
+              backendOk = true;
+              (payload.registeredUsers || []).forEach(mergeUser);
+              (payload.activeSessions || []).forEach(mergeSession);
+            }
+          } catch (e) {}
+        }
+
+        // 3. Merge Firebase Firestore /users, /user_profiles, /active_presence when signed in as Firebase Admin
+        let cloudUsersOk = false;
+        if (canUseFirestoreAdminWrite()) {
+          try {
+            const [usersSnap, profilesSnap, presenceSnap] = await Promise.all([
+              db.collection('users').get().catch(() => null),
+              db.collection('user_profiles').get().catch(() => null),
+              db.collection('active_presence').get().catch(() => null)
+            ]);
+            if (usersSnap && !usersSnap.empty) {
+              cloudUsersOk = true;
+              usersSnap.forEach(doc => mergeUser(doc.data()));
+            }
+            if (profilesSnap && !profilesSnap.empty) {
+              cloudUsersOk = true;
+              profilesSnap.forEach(doc => mergeUser(doc.data()));
+            }
+            if (presenceSnap && !presenceSnap.empty) {
+              cloudUsersOk = true;
+              presenceSnap.forEach(doc => mergeSession(doc.data()));
+            }
+
+            if (!_firestoreUsersUnsub) {
+              _firestoreUsersUnsub = db.collection('users').onSnapshot(() => {
+                clearTimeout(window.__mrUsersSnapDebounce);
+                window.__mrUsersSnapDebounce = setTimeout(() => loadAdminUsersAndPresence(), 800);
+              }, () => {});
+            }
+            if (!_firestorePresenceUnsub) {
+              _firestorePresenceUnsub = db.collection('active_presence').onSnapshot((snap) => {
+                const live = [];
+                snap.forEach(d => live.push(d.data()));
+                _cachedActiveSessions = live;
+                renderAdminUsersDirectory();
+              }, () => {});
+            }
+          } catch (e) {}
+        }
+
+        _cachedRegisteredUsers = Array.from(userMap.values()).sort((a, b) => (b.lastActiveMs || 0) - (a.lastActiveMs || 0));
+        _cachedActiveSessions = Array.from(sessionMap.values()).sort((a, b) => (b.lastActiveMs || 0) - (a.lastActiveMs || 0));
+        renderAdminUsersDirectory();
+
+        if (hint) {
+          const sources = [];
+          if (backendOk) sources.push('Server Live API');
+          if (cloudUsersOk) sources.push('Firestore Cloud');
+          if (sources.length === 0) sources.push('Local Session Cache (sign in with Passkey or Admin Google email for full directory)');
+          hint.textContent = `Synced (${sources.join(' + ')}) • Last updated ${new Date().toLocaleTimeString()}`;
+        }
+
+        if (!_usersPollTimer) {
+          _usersPollTimer = setInterval(() => {
+            if (document.visibilityState === 'visible' && adminDashboardPanel?.style.display !== 'none') {
+              loadAdminUsersAndPresence();
+            }
+          }, 20000);
+        }
+      }
+
+      document.querySelectorAll('.admin-users-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          _adminUsersFilter = btn.dataset.userFilter || 'all';
+          document.querySelectorAll('.admin-users-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+          renderAdminUsersDirectory();
+        });
+      });
+      document.getElementById('adminUserSearchInput')?.addEventListener('input', renderAdminUsersDirectory);
+      document.getElementById('refreshAdminUsersBtn')?.addEventListener('click', () => {
+        loadAdminUsersAndPresence();
       });
 
       saveSettingsBtn?.addEventListener('click', async () => {

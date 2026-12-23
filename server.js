@@ -266,8 +266,68 @@ const defaultStore = {
       ingredients: ['Azelaic Acid 10%', 'Resveratrol', 'Niacinamide 4%', 'Centella Asiatica'],
       inStock: true
     }
-  ]
+  ],
+  users: []
 };
+
+const ONLINE_WINDOW_MS = 3 * 60 * 1000;
+const MAX_PRESENCE_ENTRIES = 2000;
+const MAX_REGISTERED_USERS = 5000;
+const activePresenceMap = new Map();
+const registeredUsersMemory = new Map();
+
+function sanitizeRegisteredUserPayload(raw = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+  const email = String(raw.email || '').trim().toLowerCase().slice(0, 150);
+  if (!email || !email.includes('@')) return null;
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  return {
+    uid: String(raw.uid || '').trim().slice(0, 128),
+    name: String(raw.name || email.split('@')[0] || 'Customer').trim().slice(0, 100),
+    email,
+    skinType: String(raw.skinType || 'Custom Routine Profile').trim().slice(0, 100),
+    provider: String(raw.provider || 'email').trim().slice(0, 40),
+    currentPage: String(raw.currentPage || '/').trim().slice(0, 120),
+    device: String(raw.device || 'Web').trim().slice(0, 60),
+    isOnline: raw.isOnline !== false,
+    lastActiveMs: Number(raw.lastActiveMs) || nowMs,
+    registeredAt: raw.registeredAt || nowIso,
+    lastLoginAt: raw.lastLoginAt || nowIso,
+    lastSeenAt: raw.lastSeenAt || nowIso
+  };
+}
+
+function upsertRegisteredUserRecord(store, rawUser) {
+  const clean = sanitizeRegisteredUserPayload(rawUser);
+  if (!clean) return null;
+  const existingUsers = Array.isArray(store?.users) ? store.users : [];
+  const prevMem = registeredUsersMemory.get(clean.email);
+  const prevStore = existingUsers.find(u => String(u?.email || '').toLowerCase() === clean.email);
+  const prev = prevMem || prevStore || {};
+  const merged = {
+    ...prev,
+    ...clean,
+    registeredAt: prev.registeredAt || clean.registeredAt,
+    uid: clean.uid || prev.uid || '',
+    skinType: clean.skinType || prev.skinType || 'Custom Routine Profile',
+    provider: clean.provider || prev.provider || 'email'
+  };
+  if (registeredUsersMemory.size >= MAX_REGISTERED_USERS && !registeredUsersMemory.has(clean.email)) {
+    const oldest = registeredUsersMemory.keys().next().value;
+    registeredUsersMemory.delete(oldest);
+  }
+  registeredUsersMemory.set(clean.email, merged);
+  if (Array.isArray(store?.users)) {
+    const idx = store.users.findIndex(u => String(u?.email || '').toLowerCase() === clean.email);
+    if (idx !== -1) store.users[idx] = merged;
+    else {
+      store.users.unshift(merged);
+      if (store.users.length > MAX_REGISTERED_USERS) store.users.length = MAX_REGISTERED_USERS;
+    }
+  }
+  return merged;
+}
 
 const PUBLIC_STORE_BLOB_PATH = 'system/public-store.json';
 const BLOB_CACHE_TTL_MS = 5000;
@@ -291,7 +351,8 @@ function readStore() {
     const parsed = JSON.parse(raw);
     return {
       settings: { ...defaultStore.settings, ...(parsed.settings || {}) },
-      products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : defaultStore.products
+      products: Array.isArray(parsed.products) && parsed.products.length ? parsed.products : defaultStore.products,
+      users: Array.isArray(parsed.users) ? parsed.users : []
     };
   } catch (err) {
     return JSON.parse(JSON.stringify(defaultStore));
@@ -301,13 +362,19 @@ function readStore() {
 function writeStore(store) {
   ensureDataFile();
   let existingAdminAuth;
+  let existingUsers;
   try {
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    existingAdminAuth = JSON.parse(raw)?.adminAuth;
+    const parsed = JSON.parse(raw);
+    existingAdminAuth = parsed?.adminAuth;
+    if (Array.isArray(parsed?.users)) existingUsers = parsed.users;
   } catch (_) {}
   const payload = { ...store };
   if (existingAdminAuth && !payload.adminAuth) {
     payload.adminAuth = existingAdminAuth;
+  }
+  if (!Array.isArray(payload.users)) {
+    payload.users = Array.isArray(existingUsers) ? existingUsers : [];
   }
   fs.writeFileSync(DATA_FILE, JSON.stringify(payload, null, 2));
 }
@@ -345,7 +412,8 @@ function mergeBlobIntoStore(localStore, publicSnap) {
     : (Array.isArray(localStore?.products) && localStore.products.length ? localStore.products : defaultStore.products);
   return {
     settings: mergedSettings,
-    products
+    products,
+    users: Array.isArray(localStore?.users) ? localStore.users : []
   };
 }
 
@@ -591,8 +659,9 @@ async function handleRequest(req, res) {
     }
   }
 
-  // 3. Sliding-window rate limit
-  if (!sec.enforceRateLimit(req, res, 60)) return;
+  // 3. Sliding-window rate limit (higher thresholds to prevent blocking real visitors/mobile CGNAT)
+  const requestRateLimit = pathname.startsWith('/api/') ? 240 : 600;
+  if (!sec.enforceRateLimit(req, res, requestRateLimit)) return;
 
   // 4. WAF Active Defense & ASM Shellcode Trap
   if (!sec.enforceWaf(req, res)) return;
@@ -908,6 +977,132 @@ function normalizeBulkProductsPayload(body, existingProducts = []) {
     }
     const sessionToken = adminAuth.issueAdminToken(3600);
     return sendJson(res, 200, { ok: true, role: 'admin', token: sessionToken, expiresIn: 3600 });
+  }
+
+  // ── Registered Users & Live Online Presence Endpoints ──
+  if (pathname === '/api/users/register-sync' && req.method === 'POST') {
+    const body = req.body || await parseJsonBody(req);
+    const store = readStore();
+    const record = upsertRegisteredUserRecord(store, {
+      ...body,
+      isOnline: body?.isOnline !== false,
+      lastActiveMs: Date.now(),
+      lastLoginAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString()
+    });
+    if (!record) {
+      return sendJson(res, 400, { ok: false, error: 'Valid email is required.' });
+    }
+    try {
+      await writeStoreAsync(store);
+    } catch (_) {}
+    return sendJson(res, 200, { ok: true, email: record.email });
+  }
+
+  if (pathname === '/api/presence/heartbeat' && req.method === 'POST') {
+    const body = req.body || await parseJsonBody(req);
+    const visitorId = String(body?.visitorId || '').trim().slice(0, 128);
+    if (!visitorId) {
+      return sendJson(res, 400, { ok: false, error: 'visitorId required' });
+    }
+    const now = Date.now();
+    const isOnline = body?.isOnline !== false;
+    const email = String(body?.email || '').trim().toLowerCase().slice(0, 150);
+    const name = String(body?.name || (email ? email.split('@')[0] : 'Store Visitor')).trim().slice(0, 100);
+    if (!isOnline) {
+      activePresenceMap.delete(visitorId);
+    } else {
+      if (activePresenceMap.size >= MAX_PRESENCE_ENTRIES && !activePresenceMap.has(visitorId)) {
+        const oldestKey = activePresenceMap.keys().next().value;
+        activePresenceMap.delete(oldestKey);
+      }
+      activePresenceMap.set(visitorId, {
+        visitorId,
+        uid: String(body?.uid || '').trim().slice(0, 128),
+        name,
+        email,
+        skinType: String(body?.skinType || '').trim().slice(0, 100),
+        isRegistered: Boolean(email),
+        isOnline: true,
+        currentPage: String(body?.currentPage || '/').trim().slice(0, 120),
+        device: String(body?.device || 'Web').trim().slice(0, 60),
+        lastActiveMs: now,
+        updatedAt: new Date(now).toISOString()
+      });
+    }
+    if (email) {
+      const store = readStore();
+      upsertRegisteredUserRecord(store, {
+        uid: body?.uid,
+        name,
+        email,
+        skinType: body?.skinType,
+        currentPage: body?.currentPage,
+        device: body?.device,
+        isOnline,
+        lastActiveMs: now,
+        lastSeenAt: new Date(now).toISOString()
+      });
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (pathname === '/api/admin/users' && req.method === 'GET') {
+    if (!checkAdminAuth(req)) {
+      return sendJson(res, 401, { error: 'ADMIN_AUTHORIZATION_REQUIRED' });
+    }
+    const now = Date.now();
+    for (const [vid, rec] of activePresenceMap.entries()) {
+      if (!rec || (now - (rec.lastActiveMs || 0)) > ONLINE_WINDOW_MS) {
+        activePresenceMap.delete(vid);
+      }
+    }
+    const store = readStore();
+    const userByEmail = new Map();
+    for (const u of (Array.isArray(store.users) ? store.users : [])) {
+      const em = String(u?.email || '').toLowerCase();
+      if (em) userByEmail.set(em, { ...u });
+    }
+    for (const [em, u] of registeredUsersMemory.entries()) {
+      userByEmail.set(em, { ...(userByEmail.get(em) || {}), ...u });
+    }
+    const onlineEmails = new Set();
+    const activeSessions = Array.from(activePresenceMap.values())
+      .sort((a, b) => (b.lastActiveMs || 0) - (a.lastActiveMs || 0));
+    activeSessions.forEach(s => {
+      if (s.email && (now - (s.lastActiveMs || 0)) <= ONLINE_WINDOW_MS) {
+        onlineEmails.add(s.email.toLowerCase());
+      }
+    });
+    const registeredUsers = Array.from(userByEmail.values()).map(u => {
+      const em = String(u.email || '').toLowerCase();
+      const online = onlineEmails.has(em) || (u.isOnline === true && (now - (u.lastActiveMs || 0)) <= ONLINE_WINDOW_MS);
+      return {
+        uid: u.uid || '',
+        name: u.name || 'Customer',
+        email: em,
+        skinType: u.skinType || 'Custom Routine Profile',
+        provider: u.provider || 'email',
+        currentPage: u.currentPage || '/',
+        device: u.device || 'Web',
+        registeredAt: u.registeredAt || u.lastLoginAt || '',
+        lastSeenAt: u.lastSeenAt || u.lastLoginAt || '',
+        lastActiveMs: u.lastActiveMs || 0,
+        isOnline: online
+      };
+    }).sort((a, b) => (b.lastActiveMs || 0) - (a.lastActiveMs || 0));
+
+    return sendJson(res, 200, {
+      ok: true,
+      registeredUsers,
+      activeSessions,
+      stats: {
+        totalRegistered: registeredUsers.length,
+        onlineRegistered: registeredUsers.filter(u => u.isOnline).length,
+        activeOnlineTotal: activeSessions.length,
+        windowSeconds: Math.round(ONLINE_WINDOW_MS / 1000)
+      }
+    });
   }
 
   if (pathname === '/api/admin/change-password' && req.method === 'POST') {

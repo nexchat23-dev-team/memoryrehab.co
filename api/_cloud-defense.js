@@ -52,7 +52,7 @@ export default async function handler(req, res) {
   // 1. CORS Preflight
   if (handleCors(req, res)) return;
   applySecurityHeaders(res);
-  if (!enforceRateLimit(req, res, 30)) return;
+  if (!enforceRateLimit(req, res, 150)) return;
 
   const ip = getClientIp(req);
 

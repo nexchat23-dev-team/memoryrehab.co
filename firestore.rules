@@ -99,6 +99,7 @@ service cloud.firestore {
     //      - email: string (optional, valid email format, 0-150 chars)
     //      - skinType: string (optional, 0-100 chars)
     //      - photo: string (optional, 0-2000 chars)
+    //      - provider: string (optional, 0-50 chars)
     //      - level: number (optional, >= 1)
     //      - levelName: string (optional, 0-100 chars)
     //      - streak: number (optional, >= 0)
@@ -107,12 +108,22 @@ service cloud.firestore {
     //      - ordersCount: number (optional, >= 0)
     //      - totalSpend: number (optional, >= 0)
     //      - role: string (optional, cannot self-escalate to admin)
+    //      - isOnline: bool (optional)
+    //      - currentPage: string (optional, 0-200 chars)
+    //      - lastActiveMs: number (optional, >= 0)
+    //      - lastSeenAt: timestamp or string (optional)
+    //      - lastLoginAt: timestamp or string (optional)
     //      - createdAt: timestamp or string (optional, immutable)
     //      - updatedAt: timestamp or string (optional)
     //
     // 6. Collection: /user_profiles/{userEmail}
     //    Document ID: userEmail (lowercase email address)
     //    Fields: Same schema as /users/{userId}
+    //
+    // 8. Collection: /active_presence/{sessionId}
+    //    Document ID: session/visitor identifier
+    //    Fields: visitorId, uid, name, email, skinType, isRegistered, isOnline,
+    //            currentPage, device, lastActiveMs, updatedAt
     //
     // 7. Collection: /orders/{orderId}
     //    Document ID: order identifier (e.g. 'MR-123456')
@@ -249,9 +260,12 @@ service cloud.firestore {
         'instagramUrl', 'tiktokHandle', 'tiktokUrl', 'maintenanceMode',
         'maintenanceTitle', 'maintenanceMessage', 'maintenanceEstimatedReturn',
         'maintenanceAllowWhatsAppOrders', 'maintenanceBypassKey',
-        'themeAccentColor', 'darkTheme', 'autoThemeEnabled', 'autoThemeInterval',
-        'autoThemeMode', 'autoThemeSmooth', 'heroEyebrow', 'heroHeadline',
-        'heroDescription', 'heroPrimaryCta', 'updatedAt', 'createdAt'
+        'themeAccentColor', 'darkTheme', 'defaultThemeMode',
+        'autoThemeEnabled', 'autoThemeInterval', 'autoThemeMode', 'autoThemeSmooth',
+        'heroEyebrow', 'heroHeadline', 'heroDescription', 'heroPrimaryCta', 'heroSecondaryCta',
+        'welcomeEyebrow', 'welcomeTitle', 'welcomeDescription',
+        'heroImageUrl', 'welcomeImageUrl', 'storeBackgroundImageUrl',
+        'updatedAt', 'createdAt'
       ])
       && isValidOptionalString(data, 'storeName', 0, 100)
       && isValidOptionalString(data, 'storeTagline', 0, 200)
@@ -278,8 +292,10 @@ service cloud.firestore {
       && isValidOptionalString(data, 'maintenanceMessage', 0, 2000)
       && isValidOptionalString(data, 'maintenanceEstimatedReturn', 0, 200)
       && isValidOptionalBool(data, 'maintenanceAllowWhatsAppOrders')
+      && isValidOptionalString(data, 'maintenanceBypassKey', 0, 100)
       && isValidOptionalString(data, 'themeAccentColor', 0, 50)
       && isValidOptionalString(data, 'darkTheme', 0, 50)
+      && isValidOptionalString(data, 'defaultThemeMode', 0, 20)
       && isValidOptionalBool(data, 'autoThemeEnabled')
       && isValidOptionalNumber(data, 'autoThemeInterval', 1, 86400)
       && isValidOptionalString(data, 'autoThemeMode', 0, 50)
@@ -288,6 +304,13 @@ service cloud.firestore {
       && isValidOptionalString(data, 'heroHeadline', 0, 300)
       && isValidOptionalString(data, 'heroDescription', 0, 2000)
       && isValidOptionalString(data, 'heroPrimaryCta', 0, 100)
+      && isValidOptionalString(data, 'heroSecondaryCta', 0, 100)
+      && isValidOptionalString(data, 'welcomeEyebrow', 0, 200)
+      && isValidOptionalString(data, 'welcomeTitle', 0, 300)
+      && isValidOptionalString(data, 'welcomeDescription', 0, 2000)
+      && isValidOptionalString(data, 'heroImageUrl', 0, 5000)
+      && isValidOptionalString(data, 'welcomeImageUrl', 0, 5000)
+      && isValidOptionalString(data, 'storeBackgroundImageUrl', 0, 5000)
       && (!('updatedAt' in data) || data.updatedAt is timestamp || data.updatedAt is string)
       && (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt is string);
     }
@@ -346,8 +369,10 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return hasOnlyAllowedFields([
-        'uid', 'name', 'email', 'skinType', 'photo', 'level', 'levelName',
-        'streak', 'tenure', 'badges', 'ordersCount', 'totalSpend', 'role',
+        'uid', 'name', 'email', 'skinType', 'photo', 'provider',
+        'level', 'levelName', 'streak', 'tenure', 'badges',
+        'ordersCount', 'totalSpend', 'role',
+        'isOnline', 'currentPage', 'lastActiveMs', 'lastSeenAt', 'lastLoginAt',
         'createdAt', 'updatedAt'
       ])
       && isValidOptionalString(data, 'uid', 1, 128)
@@ -355,6 +380,7 @@ service cloud.firestore {
       && (!('email' in data) || isValidEmail(data.email))
       && isValidOptionalString(data, 'skinType', 0, 100)
       && isValidOptionalString(data, 'photo', 0, 2000)
+      && isValidOptionalString(data, 'provider', 0, 50)
       && isValidOptionalNumber(data, 'level', 1, 100)
       && isValidOptionalString(data, 'levelName', 0, 100)
       && isValidOptionalNumber(data, 'streak', 0, 10000)
@@ -363,7 +389,33 @@ service cloud.firestore {
       && isValidOptionalNumber(data, 'ordersCount', 0, 1000000)
       && isValidOptionalNumber(data, 'totalSpend', 0, 1000000000)
       && isValidOptionalString(data, 'role', 1, 50)
+      && isValidOptionalBool(data, 'isOnline')
+      && isValidOptionalString(data, 'currentPage', 0, 200)
+      && isValidOptionalNumber(data, 'lastActiveMs', 0, 9999999999999)
+      && (!('lastSeenAt' in data) || data.lastSeenAt is timestamp || data.lastSeenAt is string)
+      && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp || data.lastLoginAt is string)
       && (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt is string)
+      && (!('updatedAt' in data) || data.updatedAt is timestamp || data.updatedAt is string);
+    }
+
+    function isValidActivePresence(data, sessionId) {
+      return hasOnlyAllowedFields([
+        'visitorId', 'uid', 'name', 'email', 'skinType',
+        'isRegistered', 'isOnline', 'currentPage', 'device',
+        'lastActiveMs', 'updatedAt'
+      ])
+      && hasRequiredFields(['visitorId', 'isOnline', 'lastActiveMs'])
+      && data.visitorId is string && data.visitorId.size() >= 3 && data.visitorId.size() <= 128
+      && data.visitorId == sessionId
+      && isValidOptionalString(data, 'uid', 0, 128)
+      && isValidOptionalString(data, 'name', 0, 100)
+      && (!('email' in data) || data.email == '' || isValidEmail(data.email))
+      && isValidOptionalString(data, 'skinType', 0, 100)
+      && isValidOptionalBool(data, 'isRegistered')
+      && data.isOnline is bool
+      && isValidOptionalString(data, 'currentPage', 0, 200)
+      && isValidOptionalString(data, 'device', 0, 60)
+      && data.lastActiveMs is number && data.lastActiveMs >= 0 && data.lastActiveMs <= 9999999999999
       && (!('updatedAt' in data) || data.updatedAt is timestamp || data.updatedAt is string);
     }
 
@@ -509,6 +561,13 @@ service cloud.firestore {
         && isValidEmail(request.resource.data.email)
         && request.resource.data.subscribedAt is timestamp;
       allow read, update, delete: if isAdmin();
+    }
+
+    // 7. Live Active Online Presence (Admin-readable, validated visitor heartbeat)
+    match /active_presence/{sessionId} {
+      allow read: if isAdmin();
+      allow create, update: if isValidActivePresence(request.resource.data, sessionId);
+      allow delete: if isAdmin();
     }
 
     // -------------------------------------------------------------
