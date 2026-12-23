@@ -5,7 +5,7 @@ require('dotenv').config();
 const loginAttempts = new Map();
 const MAX_RATE_ENTRIES = 2000;
 
-function isRateLimited(ip, maxAttempts = 25, windowMs = 60000) {
+function isRateLimited(ip, maxAttempts = 50, windowMs = 60000) {
   const now = Date.now();
   if (loginAttempts.size > MAX_RATE_ENTRIES) {
     const oldestKey = loginAttempts.keys().next().value;
@@ -74,7 +74,7 @@ module.exports = async (req, res) => {
                    req.socket?.remoteAddress ||
                    '127.0.0.1';
 
-  if (isRateLimited(clientIp, 25)) {
+  if (isRateLimited(clientIp, 50)) {
     return res.status(429).json({
       ok: false,
       error: 'RATE_LIMITED',

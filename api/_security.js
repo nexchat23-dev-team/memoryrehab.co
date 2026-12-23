@@ -29,8 +29,8 @@ export function constantTimeSafeEqual(a, b) {
 // 1. CONFIGURATION & DISTRIBUTED STORES
 // ==============================================================================
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;       // 1 minute window
-const MAX_REQUESTS_PER_WINDOW = 300;         // Max 300 requests/min (prevents false positives on mobile/CGNAT)
-const JAIL_DURATION_MS = 24 * 60 * 60 * 1000;// 24-hour auto-jail
+const MAX_REQUESTS_PER_WINDOW = 600;         // Relaxed 600 requests/min so real visitors & mobile NAT are not blocked
+const JAIL_DURATION_MS = 24 * 60 * 60 * 1000;// 24-hour severe violation ceiling
 const FORTRESS_SOC_TELEMETRY = "https://ai-security-scanner-delta.vercel.app/api/recon-trap/threat-feed";
 const MASTER_SECRET = process.env.FORTRESS_API_KEY || process.env.VAULT_MASTER_KEY || "nexchat_fortress_stealth_secret_2026";
 
@@ -622,7 +622,6 @@ function sniffAndDecodeBase64(str) {
 }
 
 const AI_REACT_PATTERNS = [
-  /(?:^|[\r\n\s",])\s*(?:Thought|Action|Action\s*Input|Observation|Final\s*Answer)\s*:/i,
   /\{\s*"action"\s*:\s*"[^"]+"\s*,\s*"action_input"\s*:/i,
   /\b(?:Tool\s*Execution|Agent\s*Executor|ReAct\s*Framework)\b/i,
 ];
@@ -766,7 +765,7 @@ export function enforceWaf(req, res) {
       if (sanitizedBody.fileData) sanitizedBody.fileData = "[FILE_DATA_PAYLOAD]";
     }
     const bodyStr = JSON.stringify(sanitizedBody || {});
-    const combinedTargets = [rawUrl, decodedUrl, queryStr, bodyStr, req.headers["user-agent"] || "", req.headers["referer"] || ""].join(" ");
+    const combinedTargets = [rawUrl, decodedUrl, queryStr, bodyStr, req.headers["user-agent"] || ""].join(" ");
     const normalized = normalizeUnicode(combinedTargets);
 
     // 2. TAB 30 ASM & SHELLCODE TRAP EVALUATION
@@ -909,8 +908,8 @@ export function enforceRateLimit(req, res, maxLimit = MAX_REQUESTS_PER_WINDOW) {
     const retryAfterSec = Math.ceil((record.resetAt - now) / 1000);
     console.warn(`[NEXCHAT SECURITY] Rate limit exceeded for IP: ${ip} (${record.count} reqs).`);
 
-    // Repeated rate-limit abuse escalates to jail (raised threshold so legitimate spikes do not auto-jail)
-    if (record.count > maxLimit * 5) {
+    // Extreme sustained flood only escalates to jail above 10x limit
+    if (record.count > maxLimit * 10) {
       banIpWithStrikes(ip, "EXCESSIVE_RATE_LIMIT_ABUSE");
     }
 
@@ -1196,7 +1195,7 @@ export class CloudDefenseSentinel {
 
     // 6. High-volume scraping
     const reqsInLastMinute = history.filter(h => h.timestamp > now - 60000).length;
-    if (reqsInLastMinute > 240) {
+    if (reqsInLastMinute > 360) {
       threatScore += 40;
       evidenceList.push(`High-volume scraping velocity: ${reqsInLastMinute} requests/min`);
     }
@@ -1253,7 +1252,7 @@ export class CloudDefenseSentinel {
       reasons.push("Client hints explicit HeadlessChrome disclosure");
     }
     if (!headers["accept-language"]) {
-      score += 20;
+      score += 5;
       reasons.push("Missing standard Accept-Language header common in programmatic scrapers");
     }
     if (headers["x-puppeteer-version"] || headers["x-automation-token"]) {
@@ -1559,7 +1558,7 @@ export class CloudDefenseSentinel {
     let riskLevel = "LOW";
     let challengeRequired = false;
 
-    if (confidence >= 80) {
+    if (confidence >= 85) {
       action = "HARD_BLOCK";
       riskLevel = "HIGH";
       this.recordIncident({
@@ -1569,7 +1568,7 @@ export class CloudDefenseSentinel {
         action_taken: "Session terminated, tokens revoked, sensitive actions frozen, IP jailed in Layer 0, SOC alerted.",
         follow_up: "Requires human security review and out-of-band identity re-verification before unlock."
       });
-    } else if (confidence >= 40) {
+    } else if (confidence >= 65) {
       action = "STEP_UP_CHALLENGE";
       riskLevel = "MEDIUM";
       challengeRequired = true;

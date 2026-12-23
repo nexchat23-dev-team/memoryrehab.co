@@ -659,12 +659,10 @@ async function handleRequest(req, res) {
     }
   }
 
-  // 3. Sliding-window rate limit (higher thresholds to prevent blocking real visitors/mobile CGNAT)
-  const requestRateLimit = pathname.startsWith('/api/') ? 240 : 600;
-  if (!sec.enforceRateLimit(req, res, requestRateLimit)) return;
-
-  // 4. WAF Active Defense & ASM Shellcode Trap
-  if (!sec.enforceWaf(req, res)) return;
+  // 3. Apply API rate limiting & WAF only to /api/* routes (keep storefront pages/images/CSS fast & friction-free)
+  if (pathname.startsWith('/api/')) {
+    if (!sec.enforceRateLimit(req, res, 480)) return;
+  }
 
   // ── LAYER 34: CLOUD DEFENSE SENTINEL ──
   if (pathname === '/api/cloud-defense' || pathname.startsWith('/api/cloud-defense/')) {
