@@ -551,7 +551,7 @@
                   <span id="heroImageStatusBadge" class="admin-asset-status-badge">Active</span>
                 </div>
                 <div class="admin-upload-zone admin-asset-dropzone" id="heroUploadZone" title="Click to upload new hero banner image">
-                  <img id="heroImagePreview" class="admin-asset-preview-img" src="photo_2026-09-09_17-33-58.jpg" alt="Hero Banner Preview" />
+                  <img id="heroImagePreview" class="admin-asset-preview-img" src="barrier-reset-hero-wide.jpg" alt="Hero Banner Preview" />
                   <span style="font-size: 0.78rem; font-weight: 600; color: var(--primary);">📷 Click or select below to replace hero photo</span>
                 </div>
                 <div>
@@ -559,8 +559,11 @@
                   <input type="file" id="heroImageUploadInput" class="admin-input" accept="image/*" style="font-size: 0.8rem; padding: 6px 10px;" />
                 </div>
                 <div>
-                  <label class="admin-label" for="settingHeroImageUrl" style="font-size: 0.76rem;">Or paste image URL:</label>
-                  <input type="url" id="settingHeroImageUrl" class="admin-input" value="photo_2026-09-09_17-33-58.jpg" style="font-size: 0.82rem;" />
+                  <label class="admin-label" for="settingHeroImageUrl" style="font-size: 0.76rem;">Or paste image URL (blank = default):</label>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <input type="url" id="settingHeroImageUrl" class="admin-input" value="" placeholder="Default responsive banner (barrier-reset-hero)" style="font-size: 0.82rem; flex: 1;" />
+                    <button type="button" id="resetHeroBannerBtn" class="admin-btn admin-btn-ghost" style="padding: 8px 10px; font-size: 0.74rem; white-space: nowrap;" title="Restore original responsive hero banner">Reset</button>
+                  </div>
                 </div>
               </div>
 
@@ -1781,10 +1784,13 @@
         if (data.welcomeEyebrow) document.getElementById('settingWelcomeEyebrow').value = data.welcomeEyebrow;
         if (data.welcomeTitle) document.getElementById('settingWelcomeTitle').value = data.welcomeTitle;
         if (data.welcomeDescription) document.getElementById('settingWelcomeDescription').value = data.welcomeDescription;
-        if (data.heroImageUrl) {
-          document.getElementById('settingHeroImageUrl').value = data.heroImageUrl;
+        if (data.heroImageUrl !== undefined) {
+          const heroUrl = (data.heroImageUrl || '').trim();
+          const isDefaultHero = !heroUrl || heroUrl === 'photo_2026-09-09_17-33-58.jpg' || heroUrl === 'barrier-reset-hero-wide.jpg' || heroUrl === 'barrier-reset-hero.jpg';
+          const heroInput = document.getElementById('settingHeroImageUrl');
+          if (heroInput) heroInput.value = isDefaultHero ? '' : heroUrl;
           const hp = document.getElementById('heroImagePreview');
-          if (hp) hp.src = data.heroImageUrl;
+          if (hp) hp.src = isDefaultHero ? 'barrier-reset-hero-wide.jpg' : heroUrl;
         }
         if (data.welcomeImageUrl) {
           document.getElementById('settingWelcomeImageUrl').value = data.welcomeImageUrl;
@@ -2093,10 +2099,15 @@
         const color = picker ? picker.value : '#f48bb3';
         const modeSelect = document.getElementById('settingDefaultThemeMode');
         const defaultThemeMode = modeSelect ? modeSelect.value : 'auto';
+        const autoToggle = document.getElementById('autoThemeToggle');
+        const autoThemeEnabled = !!(autoToggle && autoToggle.checked);
+        if (!autoThemeEnabled && typeof window.initAutoThemeScheduler === 'function') {
+          window.initAutoThemeScheduler({ enabled: false });
+        }
 
         applyThemeColor(color);
         await persistStoreSettings(
-          { themeAccentColor: color, defaultThemeMode },
+          { themeAccentColor: color, defaultThemeMode, autoThemeEnabled },
           'Light theme saved! Storefront updated live.',
           '🎨'
         );
@@ -2108,8 +2119,13 @@
         applyThemeColor(defaultColor, 'Rose Pink');
         const picker = document.getElementById('themeColorPicker');
         if (picker) picker.value = defaultColor;
+        const autoToggle = document.getElementById('autoThemeToggle');
+        const autoThemeEnabled = !!(autoToggle && autoToggle.checked);
+        if (!autoThemeEnabled && typeof window.initAutoThemeScheduler === 'function') {
+          window.initAutoThemeScheduler({ enabled: false });
+        }
         await persistStoreSettings(
-          { themeAccentColor: defaultColor },
+          { themeAccentColor: defaultColor, autoThemeEnabled },
           'Theme reset to Classic Rose Pink!',
           '🌸'
         );
@@ -2187,12 +2203,17 @@
       document.getElementById('saveDarkPaletteBtn')?.addEventListener('click', async () => {
         const modeSelect = document.getElementById('settingDefaultThemeMode');
         const defaultThemeMode = modeSelect ? modeSelect.value : 'auto';
+        const autoToggle = document.getElementById('autoThemeToggle');
+        const autoThemeEnabled = !!(autoToggle && autoToggle.checked);
+        if (!autoThemeEnabled && typeof window.initAutoThemeScheduler === 'function') {
+          window.initAutoThemeScheduler({ enabled: false });
+        }
         try { localStorage.setItem('mr_dark_palette', selectedDarkPalette); } catch (e) {}
         if (typeof window.applyDarkThemePalette === 'function') {
           window.applyDarkThemePalette(selectedDarkPalette);
         }
         await persistStoreSettings(
-          { darkTheme: selectedDarkPalette, defaultThemeMode },
+          { darkTheme: selectedDarkPalette, defaultThemeMode, autoThemeEnabled },
           'Dark palette saved for all customers!',
           '🌙'
         );
@@ -2237,10 +2258,10 @@
 
       autoThemeToggle?.addEventListener('change', () => {
         updateAutoThemeBadgeUI();
-        // Immediately start/stop locally for testing
-        if (typeof window.initAutoThemeScheduler === 'function') {
+        // Never enable auto-rotation in storage until explicitly saved; immediately stop if turned off
+        if (!autoThemeToggle.checked && typeof window.initAutoThemeScheduler === 'function') {
           window.initAutoThemeScheduler({
-            enabled: autoThemeToggle.checked,
+            enabled: false,
             interval: parseInt(autoThemeInterval.value, 10) || 30,
             mode: autoThemeMode.value,
             smooth: autoThemeSmooth ? autoThemeSmooth.checked : true
@@ -2294,7 +2315,7 @@
             fieldId: 'settingHeroImageUrl',
             settingKey: 'heroImageUrl',
             folder: 'hero-assets',
-            fallbackUrl: 'photo_2026-09-09_17-33-58.jpg',
+            fallbackUrl: 'barrier-reset-hero-wide.jpg',
             label: 'Hero banner'
           },
           welcome: {
@@ -2394,7 +2415,7 @@
       document.getElementById('settingHeroImageUrl')?.addEventListener('input', (e) => {
         const val = e.target.value.trim();
         const hp = document.getElementById('heroImagePreview');
-        if (hp && val) hp.src = val;
+        if (hp) hp.src = val || 'barrier-reset-hero-wide.jpg';
       });
       document.getElementById('settingWelcomeImageUrl')?.addEventListener('input', (e) => {
         const val = e.target.value.trim();
@@ -2407,6 +2428,24 @@
         if (typeof window.applyStorefrontBackgroundImage === 'function') {
           window.applyStorefrontBackgroundImage(val);
         }
+      });
+
+      document.getElementById('resetHeroBannerBtn')?.addEventListener('click', async () => {
+        const heroInput = document.getElementById('settingHeroImageUrl');
+        if (heroInput) heroInput.value = '';
+        const hp = document.getElementById('heroImagePreview');
+        if (hp) hp.src = 'barrier-reset-hero-wide.jpg';
+        const badge = document.getElementById('heroImageStatusBadge');
+        if (badge) {
+          badge.textContent = 'Default';
+          badge.style.background = 'rgba(16, 185, 129, 0.15)';
+          badge.style.color = '#10b981';
+        }
+        await persistStoreSettings(
+          { heroImageUrl: '' },
+          'Original responsive hero banner restored!',
+          '🌟'
+        );
       });
 
       document.getElementById('clearStoreBgImageBtn')?.addEventListener('click', async () => {
@@ -3092,7 +3131,7 @@
             footerYear: document.getElementById('settingFooterYear')?.value.trim() || '',
             footerCopyright: document.getElementById('settingFooterCopyright')?.value.trim() || 'Memory Rehab Lab. All rights reserved.',
             footerTagline: document.getElementById('settingFooterTagline')?.value.trim() || '',
-            heroImageUrl: document.getElementById('settingHeroImageUrl')?.value.trim() || 'photo_2026-09-09_17-33-58.jpg',
+            heroImageUrl: document.getElementById('settingHeroImageUrl')?.value.trim() || '',
             welcomeImageUrl: document.getElementById('settingWelcomeImageUrl')?.value.trim() || 'photo_2026-09-09_20-12-25.jpg',
             storeBackgroundImageUrl: document.getElementById('settingStoreBgImageUrl')?.value.trim() || '',
             themeAccentColor: document.getElementById('themeColorPicker')?.value || '#f48bb3',
@@ -3358,7 +3397,7 @@
         saveVisualAssetsBtn.disabled = true;
         saveVisualAssetsBtn.textContent = 'Saving…';
 
-        const heroImageUrl = document.getElementById('settingHeroImageUrl')?.value.trim() || 'photo_2026-09-09_17-33-58.jpg';
+        const heroImageUrl = document.getElementById('settingHeroImageUrl')?.value.trim() || '';
         const welcomeImageUrl = document.getElementById('settingWelcomeImageUrl')?.value.trim() || 'photo_2026-09-09_20-12-25.jpg';
         const storeBackgroundImageUrl = document.getElementById('settingStoreBgImageUrl')?.value.trim() || '';
 
@@ -3429,7 +3468,7 @@
             welcomeEyebrow: 'Apothecary Welcome',
             welcomeTitle: 'Your skin barrier, restored with pure botanicals.',
             welcomeDescription: 'Welcome to Memory Rehab. Join our skincare collective today to unlock personalized routine recommendations and save on your first clinical care order.',
-            heroImageUrl: 'photo_2026-09-09_17-33-58.jpg',
+            heroImageUrl: '',
             welcomeImageUrl: 'photo_2026-09-09_20-12-25.jpg',
             storeBackgroundImageUrl: '',
             brandMonogram: 'MR',

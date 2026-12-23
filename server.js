@@ -198,7 +198,7 @@ const defaultStore = {
     welcomeEyebrow: process.env.WELCOME_EYEBROW || 'Apothecary Welcome',
     welcomeTitle: process.env.WELCOME_TITLE || 'Your skin barrier, restored with pure botanicals.',
     welcomeDescription: process.env.WELCOME_DESCRIPTION || 'Welcome to Memory Rehab. Join our skincare collective today to unlock personalized routine recommendations and save on your first clinical care order.',
-    heroImageUrl: process.env.HERO_IMAGE_URL || 'photo_2026-09-09_17-33-58.jpg',
+    heroImageUrl: process.env.HERO_IMAGE_URL || '',
     welcomeImageUrl: process.env.WELCOME_IMAGE_URL || 'photo_2026-09-09_20-12-25.jpg',
     storeBackgroundImageUrl: process.env.STORE_BACKGROUND_IMAGE_URL || '',
     themeAccentColor: process.env.THEME_ACCENT_COLOR || '#f48bb3',

@@ -484,14 +484,29 @@ function applyStorefrontTextSettings(settings = {}) {
     });
   }
 
-  if (settings.heroImageUrl) {
-    const heroImage = document.querySelector('.hero-image-wrap img');
-    if (heroImage) heroImage.src = settings.heroImageUrl;
+  if (settings.heroImageUrl !== undefined) {
+    const rawHeroUrl = typeof settings.heroImageUrl === 'string' ? settings.heroImageUrl.trim() : '';
+    const isDefaultHero = !rawHeroUrl || rawHeroUrl === 'photo_2026-09-09_17-33-58.jpg' || rawHeroUrl === 'barrier-reset-hero-wide.jpg' || rawHeroUrl === 'barrier-reset-hero.jpg';
+    const billboard = document.getElementById('heroBillboard');
     const billboardImg = document.querySelector('#heroBillboard .hero-banner-expanded-img');
-    if (billboardImg) billboardImg.src = settings.heroImageUrl;
-    document.querySelectorAll('.hero-picture-fullbleed source').forEach((srcEl) => {
-      srcEl.srcset = settings.heroImageUrl;
-    });
+    const heroImage = document.querySelector('.hero-image-wrap img');
+    if (isDefaultHero) {
+      if (billboard) billboard.removeAttribute('data-custom-hero');
+      if (billboardImg) billboardImg.src = 'barrier-reset-hero-wide.jpg';
+      document.querySelectorAll('.hero-picture-fullbleed source').forEach((srcEl, idx) => {
+        const media = srcEl.getAttribute('media') || '';
+        srcEl.srcset = media.includes('min-width')
+          ? 'barrier-reset-hero-wide.jpg'
+          : (media.includes('max-width') ? 'barrier-reset-hero.jpg' : (idx === 0 ? 'barrier-reset-hero-wide.jpg' : 'barrier-reset-hero.jpg'));
+      });
+    } else {
+      if (billboard) billboard.setAttribute('data-custom-hero', 'true');
+      if (heroImage) heroImage.src = rawHeroUrl;
+      if (billboardImg) billboardImg.src = rawHeroUrl;
+      document.querySelectorAll('.hero-picture-fullbleed source').forEach((srcEl) => {
+        srcEl.srcset = rawHeroUrl;
+      });
+    }
   }
 
   if (settings.welcomeImageUrl) {
@@ -869,14 +884,16 @@ function initAutoThemeScheduler(config) {
     localStorage.setItem('mr_autotheme_config', JSON.stringify(_currentAutoThemeConfig));
   } catch(e) {}
 
-  // Apply smooth transition CSS flag to body
-  if (_currentAutoThemeConfig.smooth) {
+  const isAdminPage = typeof window !== 'undefined' && window.location && window.location.pathname.toLowerCase().includes('admin');
+
+  // Apply smooth transition CSS flag to body on storefront only
+  if (!isAdminPage && _currentAutoThemeConfig.smooth && _currentAutoThemeConfig.enabled) {
     document.body.classList.add('theme-morph-smooth');
   } else {
     document.body.classList.remove('theme-morph-smooth');
   }
 
-  if (!_currentAutoThemeConfig.enabled) {
+  if (!_currentAutoThemeConfig.enabled || isAdminPage) {
     return;
   }
 
@@ -2925,14 +2942,12 @@ document.addEventListener('DOMContentLoaded', () => {
       localStorage.setItem('mr_store_settings', JSON.stringify(merged));
     } catch (e) {}
     // ── Sync Auto-Theme Scheduler Settings ──
-    if (settings.autoThemeEnabled !== undefined) {
-      initAutoThemeScheduler({
-        enabled: !!settings.autoThemeEnabled,
-        interval: settings.autoThemeInterval || 30,
-        mode: settings.autoThemeMode || 'adaptive',
-        smooth: settings.autoThemeSmooth !== false
-      });
-    }
+    initAutoThemeScheduler({
+      enabled: settings.autoThemeEnabled === true,
+      interval: settings.autoThemeInterval || 30,
+      mode: settings.autoThemeMode || 'adaptive',
+      smooth: settings.autoThemeSmooth !== false
+    });
     // ── Sync Maintenance Mode ──
     if (typeof initMaintenanceMode === 'function') {
       initMaintenanceMode(settings);
@@ -2995,18 +3010,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let _latestBackendSettingsMs = 0;
 
+  function _isAdminRoute() {
+    return typeof window !== 'undefined' && window.location && window.location.pathname.toLowerCase().includes('admin');
+  }
+
   function initBackendApiSync() {
     if (typeof fetch !== 'function') return;
-    fetch('/api/settings', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const settings = data && (data.settings || data);
-        if (settings && typeof settings === 'object' && !Array.isArray(settings)) {
-          _latestBackendSettingsMs = Math.max(_latestBackendSettingsMs, _parseTimestampMs(settings.updatedAt) || Date.now());
-          applySyncedStoreSettings(settings);
-        }
-      })
-      .catch(() => {});
+    if (!_isAdminRoute()) {
+      fetch('/api/settings', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const settings = data && (data.settings || data);
+          if (settings && typeof settings === 'object' && !Array.isArray(settings)) {
+            _latestBackendSettingsMs = Math.max(_latestBackendSettingsMs, _parseTimestampMs(settings.updatedAt) || Date.now());
+            applySyncedStoreSettings(settings);
+          }
+        })
+        .catch(() => {});
+    }
 
     fetch('/api/products', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
@@ -3058,8 +3079,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } catch(e) {}
 
-      // Listen to store announcements & promos + theme colours
+      // Listen to store announcements & promos + theme colours (storefront only — admin uses loadAdminData)
       db.collection('store_settings').doc('general').onSnapshot((doc) => {
+        if (_isAdminRoute()) return;
         if (doc.exists) {
           const fsData = doc.data() || {};
           const fsMs = _parseTimestampMs(fsData.updatedAt);
@@ -3085,11 +3107,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Check locally cached auto-theme config on load
+  // Check locally cached auto-theme config on load ONLY if confirmed enabled by synced store settings
   try {
-    const cachedCfg = localStorage.getItem('mr_autotheme_config');
-    if (cachedCfg) {
-      initAutoThemeScheduler(JSON.parse(cachedCfg));
+    const cachedCfgRaw = localStorage.getItem('mr_autotheme_config');
+    const cachedSettingsRaw = localStorage.getItem('mr_store_settings');
+    const parsedSettings = cachedSettingsRaw ? JSON.parse(cachedSettingsRaw) : null;
+    if (cachedCfgRaw && !_isAdminRoute()) {
+      const parsedCfg = JSON.parse(cachedCfgRaw);
+      const settingsConfirmed = !!(parsedSettings && parsedSettings.autoThemeEnabled === true);
+      if (parsedCfg && parsedCfg.enabled === true && settingsConfirmed) {
+        initAutoThemeScheduler(parsedCfg);
+      } else {
+        initAutoThemeScheduler(Object.assign({}, parsedCfg || {}, { enabled: false }));
+      }
     }
   } catch(e) {}
 
@@ -3480,6 +3510,12 @@ window.addEventListener('storage', (e) => {
         if (s.themeAccentColor) applyStorefrontThemeColor(s.themeAccentColor);
         if (s.darkTheme) applyDarkThemePalette(s.darkTheme);
         if (s.storeBackgroundImageUrl !== undefined) applyStorefrontBackgroundImage(s.storeBackgroundImageUrl);
+        initAutoThemeScheduler({
+          enabled: s.autoThemeEnabled === true,
+          interval: s.autoThemeInterval || 30,
+          mode: s.autoThemeMode || 'adaptive',
+          smooth: s.autoThemeSmooth !== false
+        });
       } catch (err) {}
     }
   }
@@ -3497,7 +3533,10 @@ window.addEventListener('storage', (e) => {
   }
   if (e.key === 'mr_autotheme_config' && e.newValue) {
     try {
-      initAutoThemeScheduler(JSON.parse(e.newValue));
+      const cfg = JSON.parse(e.newValue);
+      if (cfg && typeof cfg === 'object') {
+        initAutoThemeScheduler(Object.assign({}, cfg, { enabled: cfg.enabled === true }));
+      }
     } catch (err) {}
   }
   if (e.key === 'mr_wishlist') {
